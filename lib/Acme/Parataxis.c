@@ -749,7 +749,7 @@ static int outstanding_jobs = 0;
 #define MAX_FIBER_CACHE 64
 #else
 #if !defined(MAP_ANON) && defined(MAP_ANONYMOUS)
-#define MAP_ANON MAP_ANON
+#define MAP_ANON MAP_ANONYMOUS
 #endif
 #if !defined(MAP_ANON)
 #define MAP_ANON 0x1000
