@@ -90,13 +90,13 @@
  * be made before the includes below so those platforms can skip the header entirely.
  */
 #if !defined(_WIN32)
-# if defined(__x86_64__) && defined(__ELF__)
-#  define USE_ASM_CORO 1
-#  define USE_X86_64_ASM_CORO 1
-# elif defined(__aarch64__) && (defined(__ELF__) || defined(__MACH__))
-#  define USE_ASM_CORO 1
-#  define USE_AARCH64_ASM_CORO 1
-# endif
+#if defined(__x86_64__) && defined(__ELF__)
+#define USE_ASM_CORO 1
+#define USE_X86_64_ASM_CORO 1
+#elif defined(__aarch64__) && (defined(__ELF__) || defined(__MACH__))
+#define USE_ASM_CORO 1
+#define USE_AARCH64_ASM_CORO 1
+#endif
 #endif
 
 #if defined(USE_AARCH64_ASM_CORO)
@@ -144,15 +144,17 @@ typedef CRITICAL_SECTION para_mutex_t;
 #if !defined(__HAIKU__) && !defined(__CYGWIN__)
 #include <sys/syscall.h>
 #endif
+#include <errno.h>
 #include <sys/time.h>
 #include <time.h>
-#include <errno.h>
+
 #ifndef USE_ASM_CORO
 #include <ucontext.h>
 #endif
-#include <unistd.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
+#include <unistd.h>
+
 #if defined(__APPLE__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__DragonFly__)
 #include <sys/sysctl.h>
 #include <sys/types.h>
@@ -263,27 +265,25 @@ __asm__(
  * fiber may be suspended inside floating-point code with non-default rounding or exception state.
  */
 #if defined(__APPLE__)
-#define PARA_ASM_SWITCH   "_para_coro_switch"
-#define PARA_ASM_TRAMP    "_para_trampoline"
-#define PARA_ASM_ENTRY    "_para_entry_point"
-#define PARA_ASM_VIS(s)   ".globl " s "\n.private_extern " s "\n"
-#define PARA_ASM_TYPE(s)  ""
-#define PARA_ASM_SIZE(s)  ""
+#define PARA_ASM_SWITCH "_para_coro_switch"
+#define PARA_ASM_TRAMP "_para_trampoline"
+#define PARA_ASM_ENTRY "_para_entry_point"
+#define PARA_ASM_VIS(s) ".globl " s "\n.private_extern " s "\n"
+#define PARA_ASM_TYPE(s) ""
+#define PARA_ASM_SIZE(s) ""
 #else
-#define PARA_ASM_SWITCH   "para_coro_switch"
-#define PARA_ASM_TRAMP    "para_trampoline"
-#define PARA_ASM_ENTRY    "para_entry_point"
-#define PARA_ASM_VIS(s)   ".globl " s "\n.hidden " s "\n"
-#define PARA_ASM_TYPE(s)  ".type " s ", @function\n"
-#define PARA_ASM_SIZE(s)  ".size " s ", .-" s "\n"
+#define PARA_ASM_SWITCH "para_coro_switch"
+#define PARA_ASM_TRAMP "para_trampoline"
+#define PARA_ASM_ENTRY "para_entry_point"
+#define PARA_ASM_VIS(s) ".globl " s "\n.hidden " s "\n"
+#define PARA_ASM_TYPE(s) ".type " s ", @function\n"
+#define PARA_ASM_SIZE(s) ".size " s ", .-" s "\n"
 #endif
 
 __asm__(
     ".text\n"
-    ".p2align 4\n"
-    PARA_ASM_VIS(PARA_ASM_SWITCH)
-    PARA_ASM_TYPE(PARA_ASM_SWITCH)
-    PARA_ASM_SWITCH ":\n"
+    ".p2align 4\n" PARA_ASM_VIS(PARA_ASM_SWITCH) PARA_ASM_TYPE(PARA_ASM_SWITCH) PARA_ASM_SWITCH
+    ":\n"
     "    sub sp, sp, #176\n"
     "    stp x19, x20, [sp, #0]\n"
     "    stp x21, x22, [sp, #16]\n"
@@ -300,8 +300,8 @@ __asm__(
     "    mrs x16, fpsr\n"
     "    str x16, [sp, #168]\n"
     "    mov x16, sp\n"
-    "    str x16, [x0]\n"          /* *from = saved frame */
-    "    ldr x16, [x1]\n"          /* x16 = *to */
+    "    str x16, [x0]\n" /* *from = saved frame */
+    "    ldr x16, [x1]\n" /* x16 = *to */
     "    mov sp, x16\n"
     "    ldr x16, [sp, #160]\n"
     "    msr fpcr, x16\n"
@@ -318,16 +318,15 @@ __asm__(
     "    ldp x19, x20, [sp, #0]\n"
     "    ldp x29, x30, [sp, #80]\n"
     "    add sp, sp, #176\n"
-    "    ret\n"                    /* x30 was restored from the target frame */
+    "    ret\n" /* x30 was restored from the target frame */
     PARA_ASM_SIZE(PARA_ASM_SWITCH)
 
-    ".p2align 4\n"
-    PARA_ASM_VIS(PARA_ASM_TRAMP)
-    PARA_ASM_TYPE(PARA_ASM_TRAMP)
-    PARA_ASM_TRAMP ":\n"
-    "    mov x0, x19\n"            /* arm_fiber_context puts the fiber pointer in saved x19 */
-    "    bl " PARA_ASM_ENTRY "\n"
-    "    udf #0\n"                 /* para_entry_point must never return */
+        ".p2align 4\n" PARA_ASM_VIS(PARA_ASM_TRAMP) PARA_ASM_TYPE(PARA_ASM_TRAMP) PARA_ASM_TRAMP
+    ":\n"
+    "    mov x0, x19\n" /* arm_fiber_context puts the fiber pointer in saved x19 */
+    "    bl " PARA_ASM_ENTRY
+    "\n"
+    "    udf #0\n" /* para_entry_point must never return */
     PARA_ASM_SIZE(PARA_ASM_TRAMP));
 
 #undef PARA_ASM_SWITCH
@@ -524,7 +523,7 @@ typedef struct para_fiber_t {
     I32 pad_frame_count;
     I32 pad_frame_cap;
 
-    void * owner;       /**< PerlInterpreter that allocated this record (arena ownership); NULL never matches */
+    void * owner; /**< PerlInterpreter that allocated this record (arena ownership); NULL never matches */
 
     int id;          /**< Numeric ID of this fiber */
     int finished;    /**< Flag: 1 if the fiber has completed its entry_point */
@@ -574,13 +573,13 @@ typedef union {
  * @brief Represents a task in the background thread pool queue.
  */
 typedef struct {
-    int fiber_id;      /**< ID of the Fiber that submitted this task */
-    int target_thread; /**< Index of the assigned worker thread */
-    int type;          /**< Type of task to perform (TASK_*) */
-    value_t input;     /**< Input data for the task */
-    value_t output;    /**< Result data populated by the worker */
-    int timeout_ms;    /**< Timeout duration for I/O tasks */
-    int status;        /**< Current lifecycle state (JOB_*) */
+    int fiber_id;        /**< ID of the Fiber that submitted this task */
+    int target_thread;   /**< Index of the assigned worker thread */
+    int type;            /**< Type of task to perform (TASK_*) */
+    value_t input;       /**< Input data for the task */
+    value_t output;      /**< Result data populated by the worker */
+    int timeout_ms;      /**< Timeout duration for I/O tasks */
+    int status;          /**< Current lifecycle state (JOB_*) */
     volatile int recall; /**< Set to 1 when the owner fiber wants an armed sleep abandoned early */
 } job_t;
 
@@ -595,14 +594,15 @@ typedef struct {
 #define DEFAULT_FIBER_LIMIT 65536
 /** @brief Conservative default for GNU/Hurd, where RLIMIT_DATA is often unlimited (or its raise target is), so the
  *  generic clamp has no finite budget to divide by while the Mach task and physical memory still cap the mappings at
- *  well under a thousand 2 MiB frames. This only bounds the autodetected default; set_max_fibers() may still raise it. */
+ *  well under a thousand 2 MiB frames. This only bounds the autodetected default; set_max_fibers() may still raise it.
+ */
 #if defined(PARA_GNU_HURD)
 #define HURD_FIBER_CEILING 512
 #endif
 /** @brief Absolute bound on table growth, independent of the limit above. Growth only ever happens when every
  *  allocated slot is already in use, so the table stays within a doubling of the fibers actually present and this is
  *  never approached in practice. */
-#define HARD_FIBER_LIMIT    (1 << 20)
+#define HARD_FIBER_LIMIT (1 << 20)
 /** @brief Fibers that may exist at once; create_fiber refuses past this. Adjustable with set_max_fibers(). */
 static int max_fibers = DEFAULT_FIBER_LIMIT;
 /** @brief Entries allocated in every table below. Fibers are only ever indexed from the scheduler thread, so growing
@@ -611,7 +611,8 @@ static int fiber_capacity = 0;
 /** @brief Slots currently handed out, whether the fiber is live or still waiting for its jobs to drain. Capped by
  *  max_fibers, which is what makes "the table is full" a policy decision rather than a property of the array. */
 static int fiber_used = 0;
-/** @brief Fibers currently started, maintained incrementally so the scheduler never scans the whole table on idle ticks. */
+/** @brief Fibers currently started, maintained incrementally so the scheduler never scans the whole table on idle
+ * ticks. */
 static int live_fiber_count = 0;
 /** @brief Array of active fiber structures (fiber_capacity entries) */
 static para_fiber_t ** fibers = NULL;
@@ -651,23 +652,38 @@ static uint64_t pending_job_mask[JOB_WORD_COUNT];
  *  visits sleeps instead of scanning all 1024 slots. */
 static uint64_t sleep_job_mask[JOB_WORD_COUNT];
 /** @brief Number of armed short TASK_SLEEP jobs (input <= 8 ms), maintained under queue_lock. The scheduler uses it
- *  to stretch its sub-tick poll window only when a sleep is actually in flight; CPU jobs keep the short fixed budget. */
+ *  to stretch its sub-tick poll window only when a sleep is actually in flight; CPU jobs keep the short fixed budget.
+ */
 static volatile int short_sleep_jobs = 0;
 
 /** @brief True for the sleep arms that use the Windows high-resolution sub-tick spin in worker_thread(). */
-static int is_short_sleep_job(job_t * job) {
-    return job->type == TASK_SLEEP && job->input.i > 0 && job->input.i <= 8;
-}
+static int is_short_sleep_job(job_t * job) { return job->type == TASK_SLEEP && job->input.i > 0 && job->input.i <= 8; }
 
 /** @brief Count trailing zero bits without a compiler intrinsic, so MSVC and every C99 compiler get the same result. */
 static int para_ctz64(uint64_t x) {
     int n = 0;
-    if (!(x & 0xffffffffULL)) { n += 32; x >>= 32; }
-    if (!(x & 0xffffULL))     { n += 16; x >>= 16; }
-    if (!(x & 0xffULL))       { n +=  8; x >>=  8; }
-    if (!(x & 0xfULL))        { n +=  4; x >>=  4; }
-    if (!(x & 0x3ULL))        { n +=  2; x >>=  2; }
-    if (!(x & 0x1ULL))        { n +=  1; }
+    if (!(x & 0xffffffffULL)) {
+        n += 32;
+        x >>= 32;
+    }
+    if (!(x & 0xffffULL)) {
+        n += 16;
+        x >>= 16;
+    }
+    if (!(x & 0xffULL)) {
+        n += 8;
+        x >>= 8;
+    }
+    if (!(x & 0xfULL)) {
+        n += 4;
+        x >>= 4;
+    }
+    if (!(x & 0x3ULL)) {
+        n += 2;
+        x >>= 2;
+    }
+    if (!(x & 0x1ULL))
+        n += 1;
     return n;
 }
 
@@ -679,7 +695,7 @@ static int take_free_job_slot(void) {
             continue;
         int bit = para_ctz64(bits);
         int idx = w * JOB_BITS_PER_WORD + bit;
-        if (idx >= MAX_JOBS)    /* unused high bits in a partial last word */
+        if (idx >= MAX_JOBS) /* unused high bits in a partial last word */
             return -1;
         free_job_mask[w] &= ~(1ULL << bit);
         return idx;
@@ -699,7 +715,7 @@ static int take_pending_job_slot(void) {
             continue;
         int bit = para_ctz64(bits);
         int idx = w * JOB_BITS_PER_WORD + bit;
-        if (idx >= MAX_JOBS)    /* unused high bits in a partial last word */
+        if (idx >= MAX_JOBS) /* unused high bits in a partial last word */
             return -1;
         pending_job_mask[w] &= ~(1ULL << bit);
         return idx;
@@ -732,7 +748,7 @@ static int outstanding_jobs = 0;
 /** @brief Maximum number of fiber objects to park for reuse */
 #define MAX_FIBER_CACHE 64
 #else
-#if !defined(MAP_ANON) && defined(MAP_ANON)
+#if !defined(MAP_ANON) && defined(MAP_ANONYMOUS)
 #define MAP_ANON MAP_ANON
 #endif
 #if !defined(MAP_ANON)
@@ -771,20 +787,20 @@ static size_t fiber_guard_sz;
  * SIGSEGV guard handler reports instead of corrupting the heap.
  */
 #if defined(PARA_GNU_HURD) || defined(__CYGWIN__)
-#define FIBER_STACK_SZ   (2 * 1024 * 1024)
+#define FIBER_STACK_SZ (2 * 1024 * 1024)
 #define FIBER_MMAP_FLAGS (MAP_PRIVATE | MAP_ANON | MAP_STACK)
 #elif defined(__linux__)
-#define FIBER_STACK_SZ   (64 * 1024 * 1024)
+#define FIBER_STACK_SZ (64 * 1024 * 1024)
 #define FIBER_MMAP_FLAGS (MAP_PRIVATE | MAP_ANON | MAP_NORESERVE | MAP_STACK)
 #elif defined(__APPLE__)
-#define FIBER_STACK_SZ   (8 * 1024 * 1024)
+#define FIBER_STACK_SZ (8 * 1024 * 1024)
 #define FIBER_MMAP_FLAGS (MAP_PRIVATE | MAP_ANON | MAP_STACK)
 #else
 #if defined(MAP_NORESERVE) && MAP_NORESERVE != 0
-#define FIBER_STACK_SZ   (64 * 1024 * 1024)
+#define FIBER_STACK_SZ (64 * 1024 * 1024)
 #define FIBER_MMAP_FLAGS (MAP_PRIVATE | MAP_ANON | MAP_NORESERVE | MAP_STACK)
 #else
-#define FIBER_STACK_SZ   (8 * 1024 * 1024)
+#define FIBER_STACK_SZ (8 * 1024 * 1024)
 #define FIBER_MMAP_FLAGS (MAP_PRIVATE | MAP_ANON | MAP_STACK)
 #endif
 #endif
@@ -861,14 +877,15 @@ static para_thread_t thread_handles[MAX_THREADS];
 static int max_thread_pool_size = 0;
 /** @brief Number of currently running worker threads */
 static int current_thread_count = 0;
-/** @brief Workers currently executing a job (guarded by queue_lock); idle = current_thread_count - busy_thread_count. */
+/** @brief Workers currently executing a job (guarded by queue_lock); idle = current_thread_count - busy_thread_count.
+ */
 static int busy_thread_count = 0;
 /** @brief Flag to signal worker threads to terminate */
 static volatile int threads_keep_running = 1;
 
 #ifndef _WIN32
 /** @brief Pipe used to wake worker threads blocked in select() during shutdown. */
-static int shutdown_pipe[2] = { -1, -1 };
+static int shutdown_pipe[2] = {-1, -1};
 #endif
 
 /** @brief Submitted-but-unreclaimed job count per fiber id (avoids fiber slot reuse while jobs are in flight),
@@ -999,9 +1016,8 @@ static void _spawn_workers(int count) {
             current_thread_count++;
         }
 #else
-        if (pthread_create(&thread_handles[tid], NULL, worker_thread, (void *)(intptr_t)tid) == 0) {
+        if (pthread_create(&thread_handles[tid], NULL, worker_thread, (void *)(intptr_t)tid) == 0)
             current_thread_count++;
-        }
 #endif
     }
 }
@@ -1045,7 +1061,8 @@ void * worker_thread(void * arg) {
     pthread_sigmask(SIG_BLOCK, &block_set, NULL);
 #endif
 
-    int found_idx = -1;    /* carried from one job to the next so completion publication and the next claim share a lock window */
+    int found_idx =
+        -1; /* carried from one job to the next so completion publication and the next claim share a lock window */
     while (threads_keep_running) {
         if (found_idx == -1) {
             LOCK(queue_lock);
@@ -1060,7 +1077,7 @@ void * worker_thread(void * arg) {
                 PARA_COND_WAIT(queue_cond, queue_lock);
             }
             if (found_idx != -1)
-                busy_thread_count++;    /* busy from claim until the job is marked done, all under queue_lock */
+                busy_thread_count++; /* busy from claim until the job is marked done, all under queue_lock */
             UNLOCK(queue_lock);
         }
 
@@ -1108,12 +1125,12 @@ void * worker_thread(void * arg) {
                 {
                     LOCK(queue_lock);
                     if (ms > 0 && !job->recall && threads_keep_running) {
-                        /* Timed condition-variable wait instead of quantized polling: the OS sleeps for (almost) the whole
-                         * remainder in one call, so a 1000 ms arm costs ~1000 ms on any platform (the old 4 ms quantum
-                         * inflated Windows sleeps ~4x through the ~15.6 ms system timer tick). The wait releases
-                         * queue_lock, so notifying threads (submit/recall/shutdown) are never blocked by a sleeping worker.
-                         * Recall and shutdown wakes are observed by re-checking the predicate; the deadline is fixed, so
-                         * spurious or broadcast wakeups just re-wait to it. */
+                        /* Timed condition-variable wait instead of quantized polling: the OS sleeps for (almost) the
+                         * whole remainder in one call, so a 1000 ms arm costs ~1000 ms on any platform (the old 4 ms
+                         * quantum inflated Windows sleeps ~4x through the ~15.6 ms system timer tick). The wait
+                         * releases queue_lock, so notifying threads (submit/recall/shutdown) are never blocked by a
+                         * sleeping worker. Recall and shutdown wakes are observed by re-checking the predicate; the
+                         * deadline is fixed, so spurious or broadcast wakeups just re-wait to it. */
 #ifdef _WIN32
                         /* Absolute deadline as ms since boot; unsigned subtraction is wrap-safe. */
                         DWORD deadline = GetTickCount() + (DWORD)ms;
@@ -1141,7 +1158,8 @@ void * worker_thread(void * arg) {
                     recalled = job->recall;
                     UNLOCK(queue_lock);
                 }
-                /* output.i = -1 signals an early recall (interrupted or shutdown); otherwise the full duration elapses. */
+                /* output.i = -1 signals an early recall (interrupted or shutdown); otherwise the full duration elapses.
+                 */
                 job->output.i = (recalled || !threads_keep_running) ? -1 : ms;
             }
             else if (job->type == TASK_GET_CPU) {
@@ -1153,11 +1171,13 @@ void * worker_thread(void * arg) {
                 FD_ZERO(&read_fds);
                 FD_ZERO(&write_fds);
                 int nfds = 0;
-                int res = -1;    /* an unrepresentable descriptor can never become ready, so -1 from the start */
+                int res = -1; /* an unrepresentable descriptor can never become ready, so -1 from the start */
 #ifdef _WIN32
                 SOCKET s = (SOCKET)job->input.i;
-                if (job->type == TASK_READ) FD_SET(s, &read_fds);
-                else                        FD_SET(s, &write_fds);
+                if (job->type == TASK_READ)
+                    FD_SET(s, &read_fds);
+                else
+                    FD_SET(s, &write_fds);
                 nfds = 0;
                 int timeout = job->timeout_ms > 0 ? job->timeout_ms : 5000;
                 struct timeval tv;
@@ -1178,8 +1198,10 @@ void * worker_thread(void * arg) {
                  * branch above needs no equivalent: a WinSock fd_set is a full descriptor bitmask, not a
                  * 1024-entry array, and has no FD_SETSIZE to exceed. */
                 if (fd >= 0 && fd < FD_SETSIZE) {
-                    if (job->type == TASK_READ) FD_SET(fd, &read_fds);
-                    else                        FD_SET(fd, &write_fds);
+                    if (job->type == TASK_READ)
+                        FD_SET(fd, &read_fds);
+                    else
+                        FD_SET(fd, &write_fds);
                     nfds = fd + 1;
 
                     if (shutdown_pipe[0] >= 0) {
@@ -1197,7 +1219,7 @@ void * worker_thread(void * arg) {
                     res = select(nfds, &read_fds, &write_fds, NULL, &tv);
 
                     if (shutdown_pipe[0] >= 0 && FD_ISSET(shutdown_pipe[0], &read_fds))
-                        res = -1;    /* woken for shutdown, not readiness */
+                        res = -1; /* woken for shutdown, not readiness */
                 }
 #endif
                 job->output.i = (res > 0) ? 1 : -1;
@@ -1241,7 +1263,7 @@ void * worker_thread(void * arg) {
 #endif
         }
     }
-    if (found_idx != -1) {    /* shutdown between carrying a claimed job and running it */
+    if (found_idx != -1) { /* shutdown between carrying a claimed job and running it */
         LOCK(queue_lock);
         busy_thread_count--;
         UNLOCK(queue_lock);
@@ -1394,7 +1416,7 @@ DLLEXPORT int recall_sleep_jobs_for_fiber(int fid) {
             int bit = para_ctz64(bits);
             int i = w * JOB_BITS_PER_WORD + bit;
             bits &= bits - 1;
-            if (i >= MAX_JOBS)      /* unused high bits in a partial last word */
+            if (i >= MAX_JOBS) /* unused high bits in a partial last word */
                 continue;
             if (job_slots[i].fiber_id != fid)
                 continue;
@@ -1407,7 +1429,8 @@ DLLEXPORT int recall_sleep_jobs_for_fiber(int fid) {
         }
     }
     if (count > 0)
-        PARA_COND_BROADCAST(queue_cond); /* Wake the armed worker(s) immediately instead of waiting for the next job signal */
+        PARA_COND_BROADCAST(
+            queue_cond); /* Wake the armed worker(s) immediately instead of waiting for the next job signal */
     UNLOCK(queue_lock);
     return count;
 }
@@ -1587,7 +1610,11 @@ static int para_diag_enabled(void) {
     return on;
 }
 
-#define PARA_DIAGF(...) do { if (para_diag_enabled()) fprintf(stderr, __VA_ARGS__); } while (0)
+#define PARA_DIAGF(...)                   \
+    do {                                  \
+        if (para_diag_enabled())          \
+            fprintf(stderr, __VA_ARGS__); \
+    } while (0)
 
 /** @brief Monotonic swap counter, so the PARA_DIAG dumps from one swap can be told apart. */
 static unsigned long para_diag_swapno = 0;
@@ -1609,7 +1636,11 @@ static unsigned long para_diag_swapno = 0;
  * -------------------------------------------------------------------------------------------------------------- */
 
 #ifndef newPADLIST
-#define newPADLIST(var) do { Newz(0, (var), 1, PADLIST); Newx(PadlistARRAY(var), 2, PAD *); } while (0)
+#define newPADLIST(var)                    \
+    do {                                   \
+        Newz(0, (var), 1, PADLIST);        \
+        Newx(PadlistARRAY(var), 2, PAD *); \
+    } while (0)
 #endif
 
 struct para_pad_frame_t {
@@ -1620,10 +1651,10 @@ struct para_pad_frame_t {
 
 typedef struct {
     PADLIST * padlist;
-    CV * cv;       /* NULL = empty, (CV *)(PTRV)-1 = deleted, otherwise the deriving CV */
+    CV * cv; /* NULL = empty, (CV *)(PTRV)-1 = deleted, otherwise the deriving CV */
 } para_pad_derived_t;
 
-#define PARA_PAD_DERIVED_DELETED ((CV *)(PTRV)-1)
+#define PARA_PAD_DERIVED_DELETED ((CV *)(PTRV) - 1)
 #define PARA_PAD_DERIVED_HASH(pl) (((U32)(((PTRV)(pl) >> 4) * 2654435761u)) & (para_pad_derived_cap - 1))
 
 static para_pad_derived_t * para_pad_derived = NULL;
@@ -1690,9 +1721,7 @@ static para_pad_derived_t * para_pad_derived_slot(pTHX_ PADLIST * pl, int create
     }
 }
 
-static int para_padlist_is_derived(pTHX_ PADLIST * pl) {
-    return para_pad_derived_slot(aTHX_ pl, 0) != NULL;
-}
+static int para_padlist_is_derived(pTHX_ PADLIST * pl) { return para_pad_derived_slot(aTHX_ pl, 0) != NULL; }
 
 static void para_pad_derived_add(pTHX_ PADLIST * pl, CV * cv) {
     if ((para_pad_derived_used + para_pad_derived_deleted + 1) * 4 >= para_pad_derived_cap * 3)
@@ -1825,7 +1854,12 @@ static void para_pad_save_si(pTHX_ para_fiber_t * c, PERL_SI * si) {
         if (!fresh)
             continue;
         para_pad_frames_push(aTHX_ c, cv, depth, pl);
-        PARA_DIAGF("[pad] SAVE fid=%d cv=%p depth=%d pl=%p fresh=%p\n", c->id, (void*)cv, (int)depth, (void*)pl, (void*)fresh);
+        PARA_DIAGF("[pad] SAVE fid=%d cv=%p depth=%d pl=%p fresh=%p\n",
+                   c->id,
+                   (void *)cv,
+                   (int)depth,
+                   (void *)pl,
+                   (void *)fresh);
         CvDEPTH(cv) = 0;
         CvPADLIST(cv) = fresh;
     }
@@ -1835,7 +1869,7 @@ static void para_pad_save_context(pTHX_ para_fiber_t * c) {
     if (!c || !c->si)
         return;
     /* Starts at the current stackinfo and walks si_prev to MAIN. Fiber stackinfos here are linked only through
-    * si_prev, so walking root->si_next would save the wrong stack entirely. */
+     * si_prev, so walking root->si_next would save the wrong stack entirely. */
     for (PERL_SI * si = c->si; si; si = si->si_prev)
         para_pad_save_si(aTHX_ c, si);
 }
@@ -1848,7 +1882,12 @@ static void para_pad_restore_context(pTHX_ para_fiber_t * c) {
         PADLIST * current = CvPADLIST(f->cv);
         if (current && current != f->padlist && para_padlist_is_derived(aTHX_ current))
             para_free_derived_padlist(aTHX_ current);
-        PARA_DIAGF("[pad] RESTORE fid=%d cv=%p depth=%d pl=%p current=%p\n", c->id, (void*)f->cv, (int)f->depth, (void*)f->padlist, (void*)current);
+        PARA_DIAGF("[pad] RESTORE fid=%d cv=%p depth=%d pl=%p current=%p\n",
+                   c->id,
+                   (void *)f->cv,
+                   (int)f->depth,
+                   (void *)f->padlist,
+                   (void *)current);
         CvPADLIST(f->cv) = f->padlist;
         CvDEPTH(f->cv) = f->depth;
     }
@@ -1901,14 +1940,14 @@ static void para_pad_restore_context(pTHX_ para_fiber_t * c) {
  * --------------------------------------------------------------------------------------- */
 
 typedef struct {
-    CV * cv;             /* key; NULL marks a free table slot (a dead key keeps its cv set) */
-    I32 * counts;        /* counts[d] = parked frames at pad depth d; NULL when inactive */
-    I32 arr_len;         /* valid length of counts[] */
-    I32 max_depth;       /* highest d with counts[d] > 0; 0 when inactive */
-    I32 active_pos;      /* index into para_cvreg_active, or -1 when inactive */
-    int on_stack;        /* scratch: Pass 1 saw a frame of this CV on the resuming stack */
-    int pinned;          /* CvDEPTH was fabricated above the live frame count by Pass 1b */
-    I32 pinned_pos;      /* index into para_cvreg_pinned, or -1 when not pinned */
+    CV * cv;        /* key; NULL marks a free table slot (a dead key keeps its cv set) */
+    I32 * counts;   /* counts[d] = parked frames at pad depth d; NULL when inactive */
+    I32 arr_len;    /* valid length of counts[] */
+    I32 max_depth;  /* highest d with counts[d] > 0; 0 when inactive */
+    I32 active_pos; /* index into para_cvreg_active, or -1 when inactive */
+    int on_stack;   /* scratch: Pass 1 saw a frame of this CV on the resuming stack */
+    int pinned;     /* CvDEPTH was fabricated above the live frame count by Pass 1b */
+    I32 pinned_pos; /* index into para_cvreg_pinned, or -1 when not pinned */
 } para_cvreg_entry_t;
 
 static para_cvreg_entry_t * para_cvreg = NULL; /* open-addressed table; capacity is always a power of 2 */
@@ -2239,14 +2278,22 @@ static void para_diag_pads(pTHX_ const char * tag, PERL_SI * si) {
          * cx_popsub_args() wants AvARRAY(PadlistARRAY(CvPADLIST(cv))[CvDEPTH]) == PL_curpad, and
          * PadlistARRAY yields the PAD (an AV) that holds each depth's pad. */
         AV * pad_occ = (pl && occ >= 0 && occ <= plmax) ? (AV *)PadlistARRAY(pl)[occ] : NULL;
-        AV * pad_cd  = (pl && CvDEPTH(cv) >= 0 && CvDEPTH(cv) <= plmax) ? (AV *)PadlistARRAY(pl)[CvDEPTH(cv)] : NULL;
+        AV * pad_cd = (pl && CvDEPTH(cv) >= 0 && CvDEPTH(cv) <= plmax) ? (AV *)PadlistARRAY(pl)[CvDEPTH(cv)] : NULL;
         SV ** at_occ = pad_occ ? AvARRAY(pad_occ) : NULL;
-        SV ** at_cd  = pad_cd ? AvARRAY(pad_cd) : NULL;
+        SV ** at_cd = pad_cd ? AvARRAY(pad_cd) : NULL;
         PARA_DIAGF("[diag] %s i=%d cv=%p dep=%d old=%d occ=%d pad@occ=%p pad@dep=%p curpad=%p%s%s%s\n",
-            tag, i, (void*)cv, CvDEPTH(cv), cx->blk_sub.olddepth, occ, (void*)at_occ, (void*)at_cd, (void*)PL_curpad,
-            (CvDEPTH(cv) != occ) ? "  <== DEPTH MISMATCH (assert would fire at pop)" : "",
-            (at_cd != at_occ) ? "  <== DEPTH-PAD MISMATCH" : "",
-            (!at_occ || (SV *)at_occ == &PL_sv_undef) ? "  <== MISSING PAD" : "");
+                   tag,
+                   i,
+                   (void *)cv,
+                   CvDEPTH(cv),
+                   cx->blk_sub.olddepth,
+                   occ,
+                   (void *)at_occ,
+                   (void *)at_cd,
+                   (void *)PL_curpad,
+                   (CvDEPTH(cv) != occ) ? "  <== DEPTH MISMATCH (assert would fire at pop)" : "",
+                   (at_cd != at_occ) ? "  <== DEPTH-PAD MISMATCH" : "",
+                   (!at_occ || (SV *)at_occ == &PL_sv_undef) ? "  <== MISSING PAD" : "");
     }
 }
 
@@ -2921,7 +2968,8 @@ PARA_HIDDEN void para_entry_point(para_fiber_t * c) {
             /* A non-exit longjmp (die) that escaped the body's G_EVAL. This should not normally happen; finish the
              * fiber with whatever is in $@ and hand control back to the caller. */
             JMPENV_POP;
-            para_fiber_t * fc = (current_fiber_id >= 0 && current_fiber_id < fiber_capacity) ? fibers[current_fiber_id] : c;
+            para_fiber_t * fc =
+                (current_fiber_id >= 0 && current_fiber_id < fiber_capacity) ? fibers[current_fiber_id] : c;
             if (fc) {
                 fc->finished = true;
                 int parent = fc->parent_id;
@@ -2964,7 +3012,7 @@ PARA_HIDDEN void para_entry_point(para_fiber_t * c) {
         if (!(ready && *ready && SvTRUE(*ready))) {
             int died;
             if (SvROK(ERRSV) && SvOBJECT(SvRV(ERRSV)))
-                died = 1;    /* blessed exceptions are always errors; e.g. Error::Timeout with an overloaded "" */
+                died = 1; /* blessed exceptions are always errors; e.g. Error::Timeout with an overloaded "" */
             else
                 died = SvTRUE(ERRSV);
             if (died) {
@@ -3032,11 +3080,10 @@ static void para_cygwin_return(void) {
 __asm__(
     ".globl para_cygwin_trampoline\n"
     "para_cygwin_trampoline:\n"
-    "  subq $40, %rsp\n"          /* 32-byte home space plus alignment for the nested call */
+    "  subq $40, %rsp\n" /* 32-byte home space plus alignment for the nested call */
     "  call posix_entry\n"
     "  addq $40, %rsp\n"
-    "  ret\n"
-);
+    "  ret\n");
 extern void para_cygwin_trampoline(void);
 #endif
 
@@ -3123,8 +3170,8 @@ static pthread_t guard_owner_thread;
  */
 static void stack_guard_handler(int sig, siginfo_t * si, void * uc) {
     para_fiber_t * c = (current_fiber_id >= 0 && current_fiber_id < fiber_capacity) ? fibers[current_fiber_id] : NULL;
-    if (!pthread_equal(pthread_self(), guard_owner_thread) || current_fiber_id < 0 || current_fiber_id >= fiber_capacity ||
-        !fibers[current_fiber_id]) {
+    if (!pthread_equal(pthread_self(), guard_owner_thread) || current_fiber_id < 0 ||
+        current_fiber_id >= fiber_capacity || !fibers[current_fiber_id]) {
         if (prev_sigsegv_act.sa_flags & SA_SIGINFO)
             prev_sigsegv_act.sa_sigaction(sig, si, uc);
         else if (prev_sigsegv_act.sa_handler == SIG_DFL)
@@ -3195,7 +3242,7 @@ static void rightsize_fiber_limit(void) {
     }
     init_guard_sz();
     size_t frame = FIBER_STACK_SZ + fiber_guard_sz + FIBER_CHARGED_OVERHEAD;
-    long cap = (long)( rl.rlim_cur / (rlim_t)frame ) - 4;
+    long cap = (long)(rl.rlim_cur / (rlim_t)frame) - 4;
     if (cap < 8)
         cap = 8;
 #if defined(PARA_GNU_HURD)
@@ -3266,8 +3313,8 @@ static void arm_fiber_context(para_fiber_t * c, int idx) {
     __asm__ __volatile__("mrs %0, fpsr" : "=r"(fpsr));
     frame -= PARA_ARM_FRAME_SIZE / sizeof(*frame);
     memset(frame, 0, PARA_ARM_FRAME_SIZE);
-    frame[0]  = (uint64_t)(uintptr_t)c;                    /* x19 */
-    frame[11] = (uint64_t)(uintptr_t)&para_trampoline;     /* x30 / LR */
+    frame[0] = (uint64_t)(uintptr_t)c;                 /* x19 */
+    frame[11] = (uint64_t)(uintptr_t)&para_trampoline; /* x30 / LR */
     frame[20] = fpcr;
     frame[21] = fpsr;
     c->rsp = frame;
@@ -3293,7 +3340,7 @@ static void arm_fiber_context(para_fiber_t * c, int idx) {
     *top = (uint64_t)(uintptr_t)para_cygwin_return; /* fake return address for the trampoline */
     c->context.uc_mcontext.rsp = (uint64_t)(uintptr_t)top;
     c->context.uc_mcontext.rip = (uint64_t)(uintptr_t)para_cygwin_trampoline;
-    c->context.uc_mcontext.rcx = (uint64_t)idx;     /* Microsoft ABI: first integer argument */
+    c->context.uc_mcontext.rcx = (uint64_t)idx; /* Microsoft ABI: first integer argument */
 #else
     getcontext(&c->context);
     c->context.uc_stack.ss_sp = c->stack_p;
@@ -3474,9 +3521,8 @@ DLLEXPORT SV * coro_call(int fiber_id, SV * args) {
             para_fiber_t * caller = fibers[current_fiber_id];
             if (caller) {
                 caller->exit_pending = 1;
-                caller->exit_status = para_fiber_exit_in_flight
-                    ? para_fiber_exit_status
-                    : fibers[fiber_id]->exit_status;
+                caller->exit_status =
+                    para_fiber_exit_in_flight ? para_fiber_exit_status : fibers[fiber_id]->exit_status;
             }
         }
         JMPENV_JUMP(ret);
@@ -3493,9 +3539,7 @@ DLLEXPORT SV * coro_call(int fiber_id, SV * args) {
         /* The fiber's exit() was caught on the fiber stack (see para_entry_point). We are back on the caller's stack,
          * so perl's exit machinery (which longjmps up the JMPENV chain) is safe here: every env it will hit lives on
          * this same stack. */
-        int exit_status = para_fiber_exit_in_flight
-            ? para_fiber_exit_status
-            : fibers[fiber_id]->exit_status;
+        int exit_status = para_fiber_exit_in_flight ? para_fiber_exit_status : fibers[fiber_id]->exit_status;
         fibers[fiber_id]->exit_pending = 0;
         fibers[fiber_id]->exit_status = 0;
         my_exit((U32)exit_status);
@@ -3628,8 +3672,8 @@ DLLEXPORT void drain_jobs(SV * out_ref) {
             continue;
         job_t * job = &job_slots[job_idx];
         owners[count] = job->fiber_id;
-        has_result[count] = (job->type == TASK_SLEEP || job->type == TASK_GET_CPU ||
-                            job->type == TASK_READ || job->type == TASK_WRITE);
+        has_result[count] =
+            (job->type == TASK_SLEEP || job->type == TASK_GET_CPU || job->type == TASK_READ || job->type == TASK_WRITE);
         values[count] = has_result[count] ? job->output.i : 0;
         if (is_short_sleep_job(job))
             short_sleep_jobs--;
@@ -3676,8 +3720,7 @@ DLLEXPORT SV * coro_transfer(int target_id, SV * args) {
     /* Same guard as coro_call(): a fiber torn down by the deadlock purger has no live frame to
      * transfer to, and the wait that armed this wake (a completed job, a satisfied channel) was
      * registered before its run died. The wake is a no-op; the record stays occupied. */
-    if (target_id >= 0 && fibers[target_id]->started
-        && fibers[target_id]->si && fibers[target_id]->si->si_cxix < 0)
+    if (target_id >= 0 && fibers[target_id]->started && fibers[target_id]->si && fibers[target_id]->si->si_cxix < 0)
         return &PL_sv_undef;
     para_fiber_t * target = (target_id == -1) ? &main_context : fibers[target_id];
     if (target->transfer_data != args) {
@@ -3752,18 +3795,14 @@ DLLEXPORT SV * snapshot_live_fibers(void) {
 }
 
 /** @brief Returns the number of currently live (non-destroyed) fibers. */
-DLLEXPORT int get_live_fiber_count(void) {
-    return live_fiber_count;
-}
+DLLEXPORT int get_live_fiber_count(void) { return live_fiber_count; }
 
 /** @brief Returns the number of allocated slots in the fiber table, i.e. the exclusive upper bound on a fiber id.
  *
  * The table starts at DEFAULT_FIBER_TABLE and doubles when it fills, so this is the value a caller must scan to
  * enumerate every id. Anything that walks ids (the Perl-side _live_fiber_ids, and so dump_fibers, the deadlock
  * report, and run()'s pre-run snapshot) has to read it rather than assume the old compile-time 1024. */
-DLLEXPORT int get_fiber_capacity(void) {
-    return fiber_capacity;
-}
+DLLEXPORT int get_fiber_capacity(void) { return fiber_capacity; }
 
 /** @brief Internal helper to reset subroutine depth for cleanup. */
 static void recursive_depth_reset(pTHX_ CV * cv) {
@@ -3906,10 +3945,8 @@ static void _purge_fresh_pads(pTHX_ PERL_SI * si) {
                                 SV ** a = PadARRAY(layer);
                                 for (SSize_t j = 0; j <= fill; j++) {
                                     SV * old = a[j];
-                                    if (old && old != &PL_sv_undef
-                                        && SvTYPE(old) == SVt_PVAV
-                                        && SvPADMY(old)
-                                        && SvREFCNT(old) == 1)
+                                    if (old && old != &PL_sv_undef && SvTYPE(old) == SVt_PVAV && SvPADMY(old) &&
+                                        SvREFCNT(old) == 1)
                                         av_clear((AV *)old);
                                 }
                             }
@@ -4117,8 +4154,8 @@ DLLEXPORT void cleanup() {
     }
     if (para_pad_derived) {
         Safefree(para_pad_derived);
-        para_pad_derived      = NULL;
-        para_pad_derived_cap  = 0;
+        para_pad_derived = NULL;
+        para_pad_derived_cap = 0;
         para_pad_derived_used = 0;
         para_pad_derived_deleted = 0;
     }
