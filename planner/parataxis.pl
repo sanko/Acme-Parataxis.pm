@@ -95,7 +95,8 @@ create_node(
     actions      => [ ExtUtils::Builder::Action::Command->new( command => \@link_cmd ) ]
 );
 
-# Copy only the shared library into blib/arch/auto/Parataxis/ (never copy_executable, which rewrites shebangs; and never link MSVC .exp/.lib directly into blib/).
+# Copy only the shared library into blib/arch/auto/Parataxis/ (never copy_executable, which rewrites shebangs; and
+# never link MSVC .exp/.lib directly into blib/).
 create_node(
     target       => $dest_lib,
     type         => 'file',

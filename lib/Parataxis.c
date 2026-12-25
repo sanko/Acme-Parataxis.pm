@@ -108,8 +108,10 @@
  * Under USE_ASM_CORO, no C code ever calls para_entry_point() directly, so keep these symbols hidden and mark them
  * used. Define this exactly once; a second definition without "used" would silently discard the LTO protection.
  */
-#if defined(__GNUC__) && !defined(_WIN32)
+#if defined(__GNUC__) && !defined(_WIN32) && !defined(__CYGWIN__)
 #define PARA_HIDDEN __attribute__((visibility("hidden"), used))
+#elif defined(__GNUC__)
+#define PARA_HIDDEN __attribute__((used))
 #else
 #define PARA_HIDDEN
 #endif
@@ -1582,18 +1584,21 @@ DLLEXPORT SV * maybe_yield() {
  * localizes the parked-AvREAL-@_ corruption beyond pp_hot.c's bare "(on line N")" message.
  */
 static void para_report_avreal_pad(pTHX_ CV * cv, I32 depth, const char * where) {
+#ifdef DEBUGGING
     if (!cv || SvTYPE((SV *)cv) != SVt_PVCV)
         return;
-    const char * pkg = (CvSTASH(cv) && HvNAME(CvSTASH(cv))) ? HvNAME(CvSTASH(cv)) : "?";
+    HV * stash = CvSTASH(cv);
+    const char * pkg = (stash && HvNAME_HEK(stash)) ? HvNAME(stash) : "?";
     const char * name = "?";
     GV * gv = CvGV(cv);
     if (gv && isGV_with_GP(gv) && GvNAME_HEK(gv))
         name = GvNAME(gv);
-#ifdef DEBUGGING
     fprintf(stderr, "PARATAXIS_PAD: %s %s::%s depth=%ld\n", where, pkg, name, (long)depth);
 #else
-    PERL_UNUSED_VAR(pkg);
-    PERL_UNUSED_VAR(name);
+    PERL_UNUSED_CONTEXT;
+    PERL_UNUSED_VAR(cv);
+    PERL_UNUSED_VAR(depth);
+    PERL_UNUSED_VAR(where);
 #endif
 }
 
@@ -2060,22 +2065,10 @@ static I32 * para_cvreg_pinned = NULL;
 static U32 para_cvreg_pinned_n = 0;
 static U32 para_cvreg_pinned_cap = 0;
 
-static void para_cvreg_pin(para_cvreg_entry_t * e);
 static void para_cvreg_unpin(para_cvreg_entry_t * e);
 
 #define PARA_CVREG_HASH(cv) (((U32)(((PTRV)(cv) >> 4) * 2654435761u)) & (para_cvreg_cap - 1))
 
-static void para_cvreg_activate(para_cvreg_entry_t * e) {
-    if (e->active_pos >= 0)
-        return;
-    if (para_cvreg_active_n >= para_cvreg_active_cap) {
-        U32 new_cap = para_cvreg_active_cap ? para_cvreg_active_cap * 2 : 16;
-        Renew(para_cvreg_active, new_cap, I32);
-        para_cvreg_active_cap = new_cap;
-    }
-    e->active_pos = (I32)para_cvreg_active_n;
-    para_cvreg_active[para_cvreg_active_n++] = (I32)(e - para_cvreg);
-}
 
 static void para_cvreg_deactivate(para_cvreg_entry_t * e) {
     if (e->active_pos < 0)
@@ -2085,25 +2078,6 @@ static void para_cvreg_deactivate(para_cvreg_entry_t * e) {
     para_cvreg_active[pos] = last_slot;
     para_cvreg[last_slot].active_pos = pos;
     e->active_pos = -1;
-}
-
-static void para_cvreg_pin(para_cvreg_entry_t * e) {
-    dTHX;
-    if (e->pinned_pos >= 0)
-        return;
-    if (para_cvreg_pinned_n >= para_cvreg_pinned_cap) {
-        U32 new_cap = para_cvreg_pinned_cap ? para_cvreg_pinned_cap * 2 : 16;
-        Renew(para_cvreg_pinned, new_cap, I32);
-        para_cvreg_pinned_cap = new_cap;
-    }
-    /* The pin outlives every claim and every parked frame, so the registry cannot rely on a suspended
-     * fiber to keep the CV alive until Pass 1c settles the debt at global destruction there may be
-     * no fiber left holding it, and a bare key is no reference at all. Owning one of our own is what
-     * makes the settlement write non-fatal. */
-    SvREFCNT_inc(e->cv);
-    e->pinned = 1;
-    e->pinned_pos = (I32)para_cvreg_pinned_n;
-    para_cvreg_pinned[para_cvreg_pinned_n++] = (I32)(e - para_cvreg);
 }
 
 static void para_cvreg_unpin(para_cvreg_entry_t * e) {
@@ -2182,54 +2156,6 @@ static para_cvreg_entry_t * para_cvreg_lookup(CV * cv, int create) {
 /* Defined below, next to the rest of the swap-time pad handling. */
 static void _clean_landing_pad(pTHX_ CV * cv, I32 depth);
 
-static void para_cvreg_add(CV * cv, I32 depth) {
-    if (!cv || SvTYPE((SV *)cv) != SVt_PVCV || depth <= 0)
-        return;
-    para_cvreg_entry_t * e = para_cvreg_lookup(cv, 0);
-    if (!e) {
-        if ((para_cvreg_used + 1) * 4 >= para_cvreg_cap * 3)
-            para_cvreg_grow();
-        e = para_cvreg_lookup(cv, 1);
-    }
-    if (!e->counts) {
-        Newxz(e->counts, depth + 1, I32);
-        e->arr_len = depth + 1;
-        e->on_stack = 0; /* the stale marker must not survive a dead-key reuse */
-    }
-    else if (depth >= e->arr_len) {
-        I32 old_len = e->arr_len;
-        Renew(e->counts, depth + 1, I32);
-        Zero(e->counts + old_len, (depth + 1) - old_len, I32);
-        e->arr_len = depth + 1;
-    }
-    if (e->active_pos < 0)
-        para_cvreg_activate(e);
-    e->counts[depth]++;
-    if (depth > e->max_depth)
-        e->max_depth = depth;
-}
-
-static void para_cvreg_dec(para_cvreg_entry_t * e, I32 depth) {
-    if (!e || !e->counts || depth <= 0 || depth >= e->arr_len || e->counts[depth] <= 0)
-        return; /* defensive: never unregister a depth we did not register */
-    if (--e->counts[depth] > 0)
-        return;
-    while (e->max_depth > 0 && e->counts[e->max_depth] <= 0)
-        e->max_depth--;
-    if (e->max_depth == 0) {
-        para_cvreg_deactivate(e);
-        Safefree(e->counts);
-        e->counts = NULL;
-        e->arr_len = 0;
-    }
-}
-
-static void para_cvreg_remove(CV * cv, I32 depth) {
-    if (!cv || depth <= 0)
-        return;
-    para_cvreg_dec(para_cvreg_lookup(cv, 0), depth);
-}
-
 /** @brief Ground truth for "is a frame of this CV live anywhere": walk the running stack and every fiber's.
  *
  * The registry is a cache of where parked frames are, populated on every swap (Pass 0) and drained on
@@ -2286,22 +2212,6 @@ static int para_si_has_frame(PERL_SI * si, CV * cv) {
     for (PERL_SI * s = si ? si->si_next : NULL; s; s = s->si_next)
         if (para_si_cx_has_frame(s, cv))
             return 1;
-    return 0;
-}
-
-/** @brief TRUE if a live frame for cv sits on the depositing (from) or resuming (to) stack.
- *
- * Pass 1c runs after PL_curstackinfo already points at the resuming stack, so the depositing stack is
- * only reachable through the fiber struct. Both are asked directly, over their whole runlevel chain,
- * because a pinned CV can still own a frame that no claim in the register accounts for. Settling such
- * a CV to CvDEPTH 0 zeroes the depth its live frame needs, and the frame's own pop then trips core's
- * cx_popsub_args assert (Padlist[CvDEPTH] == PL_curpad) or, in a non-debug build, reads @_ out of
- * the wrong pad. */
-static int para_cv_live_on_swap(pTHX_ para_fiber_t * from, para_fiber_t * to, CV * cv) {
-    if (from && from->si && para_si_has_frame(from->si, cv))
-        return 1;
-    if (to && to != from && to->si && para_si_has_frame(to->si, cv))
-        return 1;
     return 0;
 }
 
@@ -3916,14 +3826,6 @@ DLLEXPORT int get_live_fiber_count(void) { return live_fiber_count; }
  * report, and run()'s pre-run snapshot) has to read it rather than assume the old compile-time 1024. */
 DLLEXPORT int get_fiber_capacity(void) { return fiber_capacity; }
 
-/** @brief Internal helper to reset subroutine depth for cleanup. */
-static void recursive_depth_reset(pTHX_ CV * cv) {
-    if (!cv || SvTYPE((SV *)cv) != SVt_PVCV)
-        return;
-    if (CvDEPTH(cv) > 0)
-        CvDEPTH(cv) = 0;
-}
-
 /**
  * @brief Clears active pads in the fiber stack.
  *
@@ -4022,52 +3924,6 @@ DLLEXPORT void para_release_cv_depth(SV * sv) {
      * onto a slot still holding an earlier frame's @_. */
     _clean_landing_pad(aTHX_ cv, 1);
     SvREFCNT_dec(cv);
-}
-
-static void _purge_fresh_pads(pTHX_ PERL_SI * si) {
-    if (!si || !si->si_cxstack)
-        return;
-    for (I32 i = si->si_cxix; i >= 0; i--) {
-        PERL_CONTEXT * cx = &(si->si_cxstack[i]);
-        if (CxTYPE(cx) == CXt_SUB || CxTYPE(cx) == CXt_FORMAT) {
-            CV * cv = cx->blk_sub.cv;
-            if (cv && SvTYPE((SV *)cv) == SVt_PVCV) {
-                PADLIST * padlist = CvPADLIST(cv);
-                if (padlist) {
-                    I32 depth = cx->blk_sub.olddepth + 1;
-                    if (depth > 0 && depth <= PadlistMAX(padlist)) {
-                        /* Hand the abandoned frame's pad back the way a real frame pop would: perl does not reuse a
-                         * popped frame's layer, it releases it so the next call allocates fresh lexicals. The dead
-                         * fiber's parked frames are never popped, so their pad slots stay resident: the next fiber
-                         * re-invoking this CV reuses the layer as-is and can SEE the dead fiber's lexicals (a bare
-                         * `yield` is then observed to yield the parked fiber's ["WAITING"] marker, because `my @x`
-                         * reuses the slot without clearing it).
-                         *
-                         * We therefore clear only the CONTENTS of each array-valued pad slot in the resident layer.
-                         * The layer AV itself is left untouched, because freeing it -- or even NULLing one gutter
-                         * entry in a layer perl may have aliased into @_ -- leaves the defgv pointing at freed
-                         * memory and the next @_ clear (pp_entersub's Perl_clear_defarray) segfaults. Clearing the
-                         * child array alone (as if the dead frame had done `my @x = ()`) releases the stale
-                         * lexicals while keeping every pointer perl still holds valid, so the next call re-enters
-                         * these CVs with clean wait state. */
-                        AV * layer = (AV *)PadlistARRAY(padlist)[depth];
-                        if (layer && SvTYPE((SV *)layer) == SVt_PVAV) {
-                            SSize_t fill = AvFILLp(layer);
-                            if (fill >= 0) {
-                                SV ** a = PadARRAY(layer);
-                                for (SSize_t j = 0; j <= fill; j++) {
-                                    SV * old = a[j];
-                                    if (old && old != &PL_sv_undef && SvTYPE(old) == SVt_PVAV && SvPADMY(old) &&
-                                        SvREFCNT(old) == 1)
-                                        av_clear((AV *)old);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 /** @brief Tear a fiber that a dying run abandons out of the per-fiber padlist system.
