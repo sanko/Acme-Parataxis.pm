@@ -4,7 +4,7 @@
 # costs you a latency bug that only shows up under load. This file measures all three, before and after the cheapest
 # fix, so the trade-offs are numbers rather than assertions.
 #
-# The cheap fix is Acme::Parataxis::Compat, which makes sleep/read/sysread cooperative. It is opt-in, it is installed
+# The cheap fix is Parataxis::Compat, which makes sleep/read/sysread cooperative. It is opt-in, it is installed
 # at run time, and an override is resolved when code is *compiled* -- so it covers the code below the install and
 # nothing above it. That single rule explains most of what follows, including the limits.
 #
@@ -12,7 +12,7 @@
 use v5.40;
 use blib;
 $|++;
-use Acme::Parataxis qw[:all];
+use Parataxis qw[:all];
 use Config;
 use Time::HiRes ();
 my $PIPES_WATCHABLE = $^O ne 'MSWin32';
@@ -85,7 +85,7 @@ sub read_from_pipe_before {
 # The install. Opt-in, and where it goes is the entire subject of this file: below the code that loads what it
 # depends on, above the code you want changed. Everything textually above keeps the raw builtins, everything below
 # gets the cooperative ones.
-BEGIN { Acme::Parataxis->enable_transparent_unblocking() }
+BEGIN { Parataxis->enable_transparent_unblocking() }
 
 # The same shape as stall_with_select, compiled after the install. This one is *not* cooperative, and section 4
 # explains why that is not a bug.
@@ -100,7 +100,7 @@ sub burn_cpu {
     $x += $_ for 1 .. 2_000_000;
     return $x;
 }
-Acme::Parataxis::run(
+Parataxis::run(
     sub {
         say '';
         say 'Before the install: everything is raw.';
@@ -212,12 +212,12 @@ Acme::Parataxis::run(
         say '  siblings, it is standing on all of their toes at once.';
         say '';
         say '  The fix for both is to get the work off this OS thread. This distribution ships';
-        say '  Acme::Parataxis::Blocking, so the machinery needs no second install:';
+        say '  Parataxis::Blocking, so the machinery needs no second install:';
         say '';
-        say '      use Acme::Parataxis::Blocking qw[spawn_blocking];';
+        say '      use Parataxis::Blocking qw[spawn_blocking];';
         say '      my $f = spawn_blocking( sub { heavy_parse($blob) } );';
         say '      my $parsed = $f->await;';
-        my $have_blocking = eval { require Acme::Parataxis::Blocking; 1 }                        ? 1 : 0;
+        my $have_blocking = eval { require Parataxis::Blocking; 1 }                              ? 1 : 0;
         my $have_ithreads = ( defined $Config{useithreads} && $Config{useithreads} eq 'define' ) ? 1 : 0;
         say '';
 
@@ -227,7 +227,7 @@ Acme::Parataxis::run(
         }
         else {
             say '  On this machine the thread form is not available:';
-            printf "    Acme::Parataxis::Blocking installed: %s\n",   ( $have_blocking ? 'yes' : 'no' );
+            printf "    Parataxis::Blocking installed: %s\n",         ( $have_blocking ? 'yes' : 'no' );
             printf "    an ithreads perl for it to clone:      %s\n", ( $have_ithreads ? 'yes' : 'no' );
             say '';
             say '  The in-process fallback is to make the loop itself yield: maybe_yield() between chunks, or';

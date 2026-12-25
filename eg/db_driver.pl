@@ -1,8 +1,8 @@
 use v5.40;
 use blib;
 $|++;
-use Acme::Parataxis qw[:all];
-use File::Temp      qw[tempfile];
+use Parataxis  qw[:all];
+use File::Temp qw[tempfile];
 use IO::Socket::INET;
 use Time::HiRes qw[time];
 

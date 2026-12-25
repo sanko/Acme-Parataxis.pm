@@ -1,6 +1,6 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[:all];
+use Parataxis qw[:all];
 #
 async {
     say 'Main fiber started';
@@ -16,7 +16,7 @@ async {
 
     # Fibers made with ->new are driven by call()/transfer(); await() is for
     # fibers spawned into the scheduler (and for Future objects).
-    my $f2 = Acme::Parataxis->new(
+    my $f2 = Parataxis->new(
         code => sub {
             say '  Fiber 2: Yielding some data...';
             my $received = yield('Data from F2');

@@ -2,18 +2,18 @@
 
 ## Supported Versions
 
-Acme::Parataxis follows semver. Only the most recent release line is actively patched for security vulnerabilities.
+Parataxis follows semver. Only the most recent release line is actively patched for security vulnerabilities.
 
-| Version          | Supported          |
-| ---------------- | ------------------ |
-| latest (0.1.x)   | :white_check_mark: |
-| < 0.1.0          | :x:                |
+| Version        | Supported          |
+| -------------- | ------------------ |
+| latest (0.1.x) | :white_check_mark: |
+| < 0.1.0        | :x:                |
 
 ## Reporting a Vulnerability
 
 We take security issues seriously. Please report them privately rather than opening a public issue.
 
-To report a vulnerability, open a private advisory via the repository's [Security Advisories](https://github.com/sanko/Acme-Parataxis.pm/security/advisories/new) page.
+To report a vulnerability, open a private advisory via the repository's [Security Advisories](https://github.com/sanko/Parataxis.pm/security/advisories/new) page.
 
 Please include as much of the following as possible:
 
@@ -28,4 +28,4 @@ Please include as much of the following as possible:
 - We will assess the report and coordinate a fix and a coordinated release.
 - We may ask that you do not disclose the details publicly until we have shipped a fix and you have had a chance to verify it.
 
-Thank you for helping keep Acme::Parataxis and its users safe.
+Thank you for helping keep Parataxis and its users safe.

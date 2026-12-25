@@ -2,7 +2,7 @@
 use v5.40;
 use lib 'lib';
 use blib;
-use Acme::Parataxis;
+use Parataxis;
 use Time::HiRes qw[time];
 $|++;
 
@@ -10,7 +10,7 @@ $|++;
 # Each job 'blocks' by sleeping in the native thread pool (simulating I/O),
 # allowing other fibers to continue running concurrently on the main thread.
 # I haven't really made good use for any of this because it doesn't work everywhere yet...
-Acme::Parataxis::run(
+Parataxis::run(
     sub {
         my @jobs = (
             { id => 1, task => 'Fetch User Data',  delay => 800 },
@@ -30,7 +30,7 @@ Acme::Parataxis::run(
         # Spawn 3 worker fibers
         my @workers;
         for my $w_id ( 1 .. 3 ) {
-            push @workers, Acme::Parataxis->spawn(
+            push @workers, Parataxis->spawn(
                 sub {
                     say "  [Worker $w_id] Fiber started.";
                     while ( my $job = shift @queue ) {
@@ -38,7 +38,7 @@ Acme::Parataxis::run(
 
                         # Simulate a blocking I/O call (DB query, API request, idk...)
                         # This yields to the scheduler while the native thread pool sleeps.
-                        Acme::Parataxis->await_sleep( $job->{delay} );
+                        Parataxis->await_sleep( $job->{delay} );
                         say "  [Worker $w_id] Finished Job $job->{id}.";
                         push @results, "Job $job->{id} complete";
                     }

@@ -1,11 +1,11 @@
 use v5.40;
 use blib;
-use Time::HiRes     qw[time];
-use Acme::Parataxis qw[async fiber yield stop await_sleep maybe_yield];
-use Acme::Parataxis::Semaphore;
-use Acme::Parataxis::Signal;
-use Acme::Parataxis::Channel;
-use Acme::Parataxis::Future;
+use Time::HiRes qw[time];
+use Parataxis   qw[async fiber yield stop await_sleep maybe_yield];
+use Parataxis::Semaphore;
+use Parataxis::Signal;
+use Parataxis::Channel;
+use Parataxis::Future;
 use Test2::V1 -ipP;
 no warnings qw[recursion];    # fibers run on separate heap stacks; Perl's C-stack-depth heuristic misfires there
 $|++;
@@ -22,9 +22,9 @@ sub newsrng {
 my $BASE_SEED = $ENV{PARATAXIS_STRESS_SEED}    // 0x5EED;
 my $SECONDS   = $ENV{PARATAXIS_STRESS_SECONDS} // 3;
 my $MAX_WAVES = 5000;
-my $FIBER_CAP = Acme::Parataxis::get_max_fibers();    # platforms without MAP_NORESERVE clamp this to RLIMIT_DATA / stack
-sub live_count  { Acme::Parataxis::get_live_fiber_count() }
-sub outstanding { Acme::Parataxis::get_outstanding_jobs() }
+my $FIBER_CAP = Parataxis::get_max_fibers();    # platforms without MAP_NORESERVE clamp this to RLIMIT_DATA / stack
+sub live_count  { Parataxis::get_live_fiber_count() }
+sub outstanding { Parataxis::get_outstanding_jobs() }
 
 sub one_wave ( $seed, $scale ) {
     my $rng  = newsrng($seed);
@@ -47,10 +47,10 @@ sub one_wave ( $seed, $scale ) {
             $plan{$k} = $plan{$k} ? ( int( $plan{$k} * $factor ) || 1 ) : 0;
         }
     }
-    my $fut  = Acme::Parataxis::Future->new;
-    my $sem  = Acme::Parataxis::Semaphore->new( count => 2 );
-    my $sig  = Acme::Parataxis::Signal->new;
-    my $chan = Acme::Parataxis::Channel->new( capacity => 1 );
+    my $fut  = Parataxis::Future->new;
+    my $sem  = Parataxis::Semaphore->new( count => 2 );
+    my $sig  = Parataxis::Signal->new;
+    my $chan = Parataxis::Channel->new( capacity => 1 );
     my %inv;
     my @fibers;
     for ( 1 .. $plan{S} ) {

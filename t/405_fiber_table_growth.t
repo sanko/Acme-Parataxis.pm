@@ -1,7 +1,7 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber dump_fibers];
-use Acme::Parataxis::Signal;
+use Parataxis qw[async fiber dump_fibers];
+use Parataxis::Signal;
 use Test2::V1 -ipP;
 no warnings 'recursion';    # fibers run on separate heap stacks; Perl's C-stack-depth heuristic misfires there
 $|++;
@@ -11,8 +11,8 @@ $|++;
 # two independent things: the allocated table, which grows silently, and the limit on how many fibers may exist, which
 # is policy set_max_fibers() may raise or lower at any moment because it is enforced against the slots in use rather
 # than against the array.
-my $BASE = Acme::Parataxis::get_live_fiber_count();
-sub live () { Acme::Parataxis::get_live_fiber_count() }
+my $BASE = Parataxis::get_live_fiber_count();
+sub live () { Parataxis::get_live_fiber_count() }
 
 # Spawn up to $n fibers parked on a shared signal, stopping at the first croak. Returns the count made and that error.
 sub spawn_parked ( $n, $sig ) {
@@ -30,7 +30,7 @@ sub spawn_parked ( $n, $sig ) {
 # Release everything parked on $sig and let it unwind before the next scenario starts.
 sub drain ( $sig, $here ) {
     $sig->broadcast;
-    Acme::Parataxis->yield while live() > $here;
+    Parataxis->yield while live() > $here;
 }
 my ( $default, $want1, $target2, $r1, $r2, $r3, $r4, $r5, $reaches1024 );
 async {
@@ -39,7 +39,7 @@ async {
     # On platforms without MAP_NORESERVE (OpenBSD) the library clamps the default limit to the number of 8 MiB
     # stacks RLIMIT_DATA can host, so the old 1100/1300 targets are replaced by the achievable default minus two
     # (the policy, not the stack mmap, must be what refuses the next spawn). Both bursts below are sized from it.
-    $default = Acme::Parataxis::max_fibers();
+    $default = Parataxis::max_fibers();
 
     # The diagnostics snapshot has to keep up with the growth. dump_fibers() walks the slots itself, and it used to
     # walk a hardcoded first 1024 of them, so every fiber past that - exactly the ones a full table is made of, and
@@ -52,37 +52,37 @@ async {
     # re-proved that the limit is enforced (scenario 2 already checks that). Ask for the same achievable target
     # instead, and let $reaches1024 decide what the snapshot subtest is allowed to claim.
     $reaches1024 = $default > 1024;
-    my $sig5 = Acme::Parataxis::Signal->new;
+    my $sig5 = Parataxis::Signal->new;
     my ( $made5, $err5 ) = spawn_parked( $reaches1024 ? 1100 : $default - 2, $sig5 );
-    my $rows5 = Acme::Parataxis::dump_fibers();
+    my $rows5 = Parataxis::dump_fibers();
     $r5 = [ $made5, $err5, scalar @$rows5, scalar( grep { $_->{fid} >= 1024 } @$rows5 ) ];
     drain( $sig5, $here );
 
     # With nobody configuring anything, the default must already be reachable in one burst.
     $want1 = $default > 1024 ? 1100 : $default - 2;
-    my $sig1 = Acme::Parataxis::Signal->new;
+    my $sig1 = Parataxis::Signal->new;
     my ( $made1, $err1 ) = spawn_parked( $want1, $sig1 );
     $r1 = [ $made1, $err1, live() ];
     drain( $sig1, $here );
 
     # A limit the user sets is enforced exactly and read back exactly.
     $target2 = $default > 1024 ? 1300 : $default - 2;
-    Acme::Parataxis::set_max_fibers($target2);
-    my $sig2 = Acme::Parataxis::Signal->new;
+    Parataxis::set_max_fibers($target2);
+    my $sig2 = Parataxis::Signal->new;
     my ( $made2, $err2 ) = spawn_parked( 5000, $sig2 );    # keeps going until it croaks
-    $r2 = [ $made2, $err2, live(), Acme::Parataxis::max_fibers() ];
+    $r2 = [ $made2, $err2, live(), Parataxis::max_fibers() ];
     drain( $sig2, $here );
 
     # Lowering the limit is honoured too, even though the table is already allocated far below it.
-    Acme::Parataxis::set_max_fibers(40);
-    my $sig3 = Acme::Parataxis::Signal->new;
+    Parataxis::set_max_fibers(40);
+    my $sig3 = Parataxis::Signal->new;
     my ( $made3, $err3 ) = spawn_parked( 5000, $sig3 );
-    $r3 = [ $made3, $err3, live(), Acme::Parataxis::max_fibers() ];
+    $r3 = [ $made3, $err3, live(), Parataxis::max_fibers() ];
     drain( $sig3, $here );
 
     # And raising it again frees the way with no reallocation and no restart.
-    Acme::Parataxis::set_max_fibers(5000);
-    my $sig4 = Acme::Parataxis::Signal->new;
+    Parataxis::set_max_fibers(5000);
+    my $sig4 = Parataxis::Signal->new;
     my ( $made4, $err4 ) = spawn_parked( 50, $sig4 );
     $r4 = [ $made4, $err4 ];
     drain( $sig4, $here );

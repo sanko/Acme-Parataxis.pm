@@ -1,11 +1,11 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber yield await_sleep with_timeout];
-use Acme::Parataxis::Sync::Mutex;
+use Parataxis qw[async fiber yield await_sleep with_timeout];
+use Parataxis::Sync::Mutex;
 use Test2::V1 -ipP;
 $|++;
 subtest 'mutual exclusion: N fibers increment a shared counter' => sub {
-    my $m     = Acme::Parataxis::Sync::Mutex->new;
+    my $m     = Parataxis::Sync::Mutex->new;
     my $count = 0;
     async {
         my @fs = map {
@@ -23,7 +23,7 @@ subtest 'mutual exclusion: N fibers increment a shared counter' => sub {
     };
 };
 subtest 'contention: waiters are handed the lock in FIFO order' => sub {
-    my $m   = Acme::Parataxis::Sync::Mutex->new;
+    my $m   = Parataxis::Sync::Mutex->new;
     my $log = '';
     async {
         my $a = fiber {
@@ -47,7 +47,7 @@ subtest 'contention: waiters are handed the lock in FIFO order' => sub {
     };
 };
 subtest 'try_lock is non-blocking and never steals' => sub {
-    my $m = Acme::Parataxis::Sync::Mutex->new;
+    my $m = Parataxis::Sync::Mutex->new;
     async {
         my $a = fiber {
             $m->lock;
@@ -58,12 +58,12 @@ subtest 'try_lock is non-blocking and never steals' => sub {
         is $m->owner, $a->fid, 'the lock still belongs to its owner';
         $a->await;
         ok $m->try_lock, 'try_lock succeeds once the lock is free';
-        is $m->owner, Acme::Parataxis->current_fid, 'and takes ownership for this fiber';
+        is $m->owner, Parataxis->current_fid, 'and takes ownership for this fiber';
         $m->unlock;
     };
 };
 subtest 'releasing from a non-owner croaks; the owner still releases' => sub {
-    my $m = Acme::Parataxis::Sync::Mutex->new;
+    my $m = Parataxis::Sync::Mutex->new;
     my ( $foreign, $owner_ok, $usable );
     async {
         my $a = fiber {
@@ -84,7 +84,7 @@ subtest 'releasing from a non-owner croaks; the owner still releases' => sub {
     is $usable, 1, 'the lock is fully usable again after the failed foreign release';
 };
 subtest 'unlocking a free mutex and relocking the same fiber croak' => sub {
-    my $m = Acme::Parataxis::Sync::Mutex->new;
+    my $m = Parataxis::Sync::Mutex->new;
     async {
         like dies { $m->unlock }, qr/not locked/, 'unlock on a free mutex croaks';
         $m->lock;
@@ -94,7 +94,7 @@ subtest 'unlocking a free mutex and relocking the same fiber croak' => sub {
     };
 };
 subtest 'the guard auto-releases at end of scope, including on an exception' => sub {
-    my $m = Acme::Parataxis::Sync::Mutex->new;
+    my $m = Parataxis::Sync::Mutex->new;
     async {
         {
             my $guard = $m->guard;
@@ -109,7 +109,7 @@ subtest 'the guard auto-releases at end of scope, including on an exception' => 
     };
 };
 subtest 'an interrupted lock() unregisters so the next holder is served' => sub {
-    my $m   = Acme::Parataxis::Sync::Mutex->new;
+    my $m   = Parataxis::Sync::Mutex->new;
     my $log = '';
     my $err;
     async {
@@ -138,11 +138,11 @@ subtest 'an interrupted lock() unregisters so the next holder is served' => sub 
         $a->await;
         $c->await;
     };
-    ok ref($err) && $err->isa('Acme::Parataxis::Error::Timeout'), 'the block timed out instead of deadlocking';
+    ok ref($err) && $err->isa('Parataxis::Error::Timeout'), 'the block timed out instead of deadlocking';
     is $log, 'AC', 'the cancelled waiter got no lock; the next waiter did';
 };
 subtest 'lock/try_lock/unlock croak outside a scheduled fiber' => sub {
-    my $m = Acme::Parataxis::Sync::Mutex->new;
+    my $m = Parataxis::Sync::Mutex->new;
     like dies { $m->lock },     qr/scheduled fiber/, 'lock croaks';
     like dies { $m->try_lock }, qr/scheduled fiber/, 'try_lock croaks';
     like dies { $m->unlock },   qr/scheduled fiber/, 'unlock croaks';

@@ -1,8 +1,8 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[run fiber yield await_sleep dump_fibers backtrace_depth];
-use Acme::Parataxis::Semaphore;
-use Acme::Parataxis::Channel;
+use Parataxis qw[run fiber yield await_sleep dump_fibers backtrace_depth];
+use Parataxis::Semaphore;
+use Parataxis::Channel;
 use Test2::V1 -ipP;
 $|++;
 
@@ -14,7 +14,7 @@ subtest 'a park reached through nested user subs records the chain back to the f
     my ( $r, $first_line );
     run(
         sub {
-            my $sem = Acme::Parataxis::Semaphore->new( count => 0 );
+            my $sem = Parataxis::Semaphore->new( count => 0 );
             my $w   = fiber {
                 my $inner = sub {
                     $first_line = __LINE__ + 1;
@@ -26,7 +26,7 @@ subtest 'a park reached through nested user subs records the chain back to the f
             yield;
             $r = $w->wait_reason;
             is $r->[0], 'Semaphore down', 'the record still names the wait';
-            ok !scalar( grep { index( $_->[0], 'Acme::Parataxis' ) == 0 } @{ $r->[3] } ), 'no library frames pollute the chain';
+            ok !scalar( grep { index( $_->[0], 'Parataxis' ) == 0 } @{ $r->[3] } ), 'no library frames pollute the chain';
             ok scalar( @{ $r->[3] } ) >= 2, 'the chain has at least the {inner, outer} user frames below the wait';
             is $r->[3][0][1], __FILE__, 'first chain frame file';
             ok $r->[3][0][2] >= $first_line,                  'first chain frame sits at or below the down() call line';
@@ -60,7 +60,7 @@ subtest 'the capture depth is configurable and caps the chain' => sub {
     my ( $r, $n );
     run(
         sub {
-            my $sem = Acme::Parataxis::Semaphore->new( count => 0 );
+            my $sem = Parataxis::Semaphore->new( count => 0 );
             my $w   = fiber {
                 my $h1 = sub { $sem->down };
                 my $h2 = sub { $h1->() };
@@ -79,7 +79,7 @@ subtest 'the capture depth is configurable and caps the chain' => sub {
     backtrace_depth(0);
     run(
         sub {
-            my $sem = Acme::Parataxis::Semaphore->new( count => 0 );
+            my $sem = Parataxis::Semaphore->new( count => 0 );
             my $w   = fiber { $sem->down };
             yield;
             ok !@{ $w->wait_reason->[3] }, 'depth 0 disables the capture entirely';
@@ -96,7 +96,7 @@ subtest 'the snapshot and the human report carry the chain' => sub {
     my ( $snap, $report, $bt );
     run(
         sub {
-            my $sem = Acme::Parataxis::Semaphore->new( count => 0 );
+            my $sem = Parataxis::Semaphore->new( count => 0 );
             my $w   = fiber {
                 my $h = sub { $sem->down };
                 $h->();
@@ -119,7 +119,7 @@ subtest 'the FATAL deadlock report shows each parked fiber\'s chain back to user
     ok $dead = dies {
         run(
             sub {
-                my $deadlock = sub { Acme::Parataxis::Channel->new( capacity => 1 )->get; 1 };
+                my $deadlock = sub { Parataxis::Channel->new( capacity => 1 )->get; 1 };
                 $deadlock->();
                 1;
             }

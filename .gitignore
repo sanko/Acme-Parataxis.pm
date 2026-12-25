@@ -26,7 +26,7 @@ MANIFEST
 
 MYMETA.*
 
-/Acme-Parataxis-*
+/Parataxis-*
 
 .tidyall.d/
 *.gz

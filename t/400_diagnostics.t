@@ -1,8 +1,8 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[await_sleep run fiber yield dump_fibers];
-use Acme::Parataxis::Semaphore;
-use Acme::Parataxis::Channel;
+use Parataxis qw[await_sleep run fiber yield dump_fibers];
+use Parataxis::Semaphore;
+use Parataxis::Channel;
 use Test2::V1 -ipP;
 $|++;
 
@@ -13,8 +13,8 @@ subtest 'run-time dump classifies a fiber blocked on a semaphore and one on a sl
     my $snap;
     run(
         sub {
-            my $sem        = Acme::Parataxis::Semaphore->new( count => 0 );
-            my $me         = Acme::Parataxis->current_fid;
+            my $sem        = Parataxis::Semaphore->new( count => 0 );
+            my $me         = Parataxis->current_fid;
             my $waiter     = fiber { $sem->down; 1 };
             my $sleep_line = __LINE__ + 1;
             my $sleeper    = fiber { await_sleep(300); 1 };
@@ -34,9 +34,9 @@ subtest 'run-time dump classifies a fiber blocked on a semaphore and one on a sl
             my $report = '';
             open my $cap, '>', \$report;
             dump_fibers($cap);
-            like $report, qr[Acme::Parataxis live fiber dump], 'dump_fibers($fh) prints the report';
-            like $report, qr[WAITING],                         'with the blocked states';
-            like $report, qr[await_sleep],                     'and the wait reasons';
+            like $report, qr[Parataxis live fiber dump], 'dump_fibers($fh) prints the report';
+            like $report, qr[WAITING],                   'with the blocked states';
+            like $report, qr[await_sleep],               'and the wait reasons';
             $sem->up;          # release the waiter...
             $waiter->await;    # ...and let the scheduler finish it before this run ends
         }
@@ -48,7 +48,7 @@ subtest 'a fiber that yielded back to the scheduler is READY' => sub {
         sub {
             my $release = 0;
             my $spinner = fiber {
-                until ($release) { Acme::Parataxis->yield }
+                until ($release) { Parataxis->yield }
                 1
             };
             $snap = dump_fibers();    # taken while $spinner is queued, before it can run again
@@ -63,7 +63,7 @@ subtest 'a finished run leaves no live fibers behind' => sub {
 };
 subtest 'the FATAL deadlock report lists every parked fiber, its reason and site' => sub {
     like dies {
-        run( sub { Acme::Parataxis::Channel->new( capacity => 1 )->get; 1 } )
+        run( sub { Parataxis::Channel->new( capacity => 1 )->get; 1 } )
     }, qr[FATAL: deadlock detected], 'the message announces the deadlock';
     is scalar( @{ dump_fibers() } ), 1, 'the parked fiber survives for post-mortem inspection';
     like dump_fibers()->[0]{reason}[0], qr[Channel get], 'and dump_fibers still reports it';

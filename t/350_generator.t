@@ -1,7 +1,7 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber yield];
-use Acme::Parataxis::Generator;
+use Parataxis qw[async fiber yield];
+use Parataxis::Generator;
 use Test2::V1 -ipP;
 $|++;
 
@@ -19,7 +19,7 @@ sub collect ($gen) {
 }
 subtest 'lazy pull: no work happens before the first next' => sub {
     my $started = 0;
-    my $gen     = Acme::Parataxis::Generator->new(
+    my $gen     = Parataxis::Generator->new(
         code => sub ($y) {
             $started++;
             $y->($_) for 1, 2, 3;
@@ -33,18 +33,18 @@ subtest 'lazy pull: no work happens before the first next' => sub {
     is $gen->next, 3, 'third value';
 };
 subtest 'exhaustion: next returns undef and stays undef, is_done flips' => sub {
-    my $base = Acme::Parataxis::get_live_fiber_count();
-    my $gen  = Acme::Parataxis::Generator->new( code => sub ($y) { $y->($_) for 1, 2, 3 } );
+    my $base = Parataxis::get_live_fiber_count();
+    my $gen  = Parataxis::Generator->new( code => sub ($y) { $y->($_) for 1, 2, 3 } );
     is $gen->next, 1, 'first';
     is $gen->next, 2, 'second';
     is $gen->next, 3, 'third';
     ok !defined( $gen->next ), 'next after exhaustion is undef';
     ok !defined( $gen->next ), 'repeated next stays undef';
     ok $gen->is_done,          'is_done after exhaustion';
-    is Acme::Parataxis::get_live_fiber_count(), $base, 'the exhausted fiber was reaped';
+    is Parataxis::get_live_fiber_count(), $base, 'the exhausted fiber was reaped';
 };
 subtest 'a body error is rethrown at the next call, then the generator is done' => sub {
-    my $gen = Acme::Parataxis::Generator->new( code => sub ($y) { $y->(42); die 'boom from generator' } );
+    my $gen = Parataxis::Generator->new( code => sub ($y) { $y->(42); die 'boom from generator' } );
     is $gen->next, 42, 'values before the failure still deliver';
     my $err = dies { $gen->next };
     ok $err, 'the failure throws at the caller';
@@ -53,13 +53,13 @@ subtest 'a body error is rethrown at the next call, then the generator is done' 
     ok !defined( $gen->next ), 'later next calls are undef';
 };
 subtest 'an error before the first yield also surfaces at the caller' => sub {
-    my $gen = Acme::Parataxis::Generator->new( code => sub ($y) { die 'early boom' } );
+    my $gen = Parataxis::Generator->new( code => sub ($y) { die 'early boom' } );
     my $err = dies { $gen->next };
     ok $err, 'throws on the first next';
     like "$err", qr/early boom/, 'message preserved';
 };
 subtest 'yields from nested subroutines (deep call stack inside the fiber)' => sub {
-    my $gen = Acme::Parataxis::Generator->new(
+    my $gen = Parataxis::Generator->new(
         code => sub ($y) {
             for my $i ( 1 .. 5 ) {
                 sub {
@@ -76,7 +76,7 @@ subtest 'yields from nested subroutines (deep call stack inside the fiber)' => s
 subtest 'consumption inside an async (scheduled) block' => sub {
     my @collected;
     async {
-        my $gen = Acme::Parataxis::Generator->new( code => sub ($y) { $y->($_) for 7, 14, 21 } );
+        my $gen = Parataxis::Generator->new( code => sub ($y) { $y->($_) for 7, 14, 21 } );
         ok !$gen->is_done, 'not done while mid-collection';
         @collected = collect($gen);
     };
@@ -86,7 +86,7 @@ subtest 'consumption from a spawned (non-main) fiber' => sub {
     my @collected;
     my $done = 0;
     async {
-        my $gen = Acme::Parataxis::Generator->new( code => sub ($y) { $y->($_) for 'a' .. 'c' } );
+        my $gen = Parataxis::Generator->new( code => sub ($y) { $y->($_) for 'a' .. 'c' } );
         fiber {
             @collected = collect($gen);
             $done      = 1;
@@ -96,42 +96,42 @@ subtest 'consumption from a spawned (non-main) fiber' => sub {
     ok "@collected" eq 'a b c', 'the generator was pulled from a child fiber';
 };
 subtest 'destroying an unexhausted generator drains its fiber cleanly' => sub {
-    my $base = Acme::Parataxis::get_live_fiber_count();
+    my $base = Parataxis::get_live_fiber_count();
     my $gen;
     {
-        my $kept = Acme::Parataxis::Generator->new( code => sub ($y) { $y->($_) for 1 .. 10 } );
+        my $kept = Parataxis::Generator->new( code => sub ($y) { $y->($_) for 1 .. 10 } );
         $kept->next;
         $kept->next;
         $gen = $kept;
     }
-    is Acme::Parataxis::get_live_fiber_count(), $base + 1, 'unexhausted generator keeps a live fiber';
+    is Parataxis::get_live_fiber_count(), $base + 1, 'unexhausted generator keeps a live fiber';
     undef $gen;
-    is Acme::Parataxis::get_live_fiber_count(), $base, 'DESTROY released the suspended fiber';
+    is Parataxis::get_live_fiber_count(), $base, 'DESTROY released the suspended fiber';
 };
 subtest 'abandoning an infinite generator frees it at scope exit' => sub {
-    my $gc = Acme::Parataxis::get_live_fiber_count();
+    my $gc = Parataxis::get_live_fiber_count();
     {
-        my $gen = Acme::Parataxis::Generator->new(
+        my $gen = Parataxis::Generator->new(
             code => sub ($y) {
                 while (1) { $y->(1) }
             }
         );
         $gen->next;
     }
-    is Acme::Parataxis::get_live_fiber_count(), $gc, 'the infinite generator was drained at scope exit';
+    is Parataxis::get_live_fiber_count(), $gc, 'the infinite generator was drained at scope exit';
 };
 subtest 'the private fiber is reusable across exhaustion and a later generator' => sub {
-    my $gen = Acme::Parataxis::Generator->new( code => sub ($y) { $y->($_) for 1 .. 2 } );
+    my $gen = Parataxis::Generator->new( code => sub ($y) { $y->($_) for 1 .. 2 } );
     is $gen->next, 1, 'g1 first';
     my @rest;
     while ( defined( my $x = $gen->next ) ) { push @rest, $x }
     is "@rest", '2', 'the remaining value still comes out';
-    my $gen2 = Acme::Parataxis::Generator->new( code => sub ($y) { $y->(9) } );
+    my $gen2 = Parataxis::Generator->new( code => sub ($y) { $y->(9) } );
     is $gen2->next, 9, 'a fresh generator creates a fresh fiber';
     ok !defined( $gen2->next ), 'and exhausts normally';
 };
 subtest 'a body that dies with the old sentinel string still surfaces (no silent drain swallow)' => sub {
-    my $gen = Acme::Parataxis::Generator->new(
+    my $gen = Parataxis::Generator->new(
         code => sub ($y) {
             $y->('ok');
             die '__PARATAXIS_GENERATOR_DRAIN__';
@@ -144,9 +144,9 @@ subtest 'a body that dies with the old sentinel string still surfaces (no silent
     ok $gen->is_done, 'the generator is done after the failure';
 };
 subtest 'yielding the sentinel lookalike string is ordinary data' => sub {
-    my $base = Acme::Parataxis::get_live_fiber_count();
+    my $base = Parataxis::get_live_fiber_count();
     {
-        my $kept = Acme::Parataxis::Generator->new(
+        my $kept = Parataxis::Generator->new(
             code => sub ($y) {
                 $y->('__PARATAXIS_GENERATOR_DRAIN__');
                 $y->('tail');
@@ -154,7 +154,7 @@ subtest 'yielding the sentinel lookalike string is ordinary data' => sub {
         );
         is $kept->next, '__PARATAXIS_GENERATOR_DRAIN__', 'the lookalike yields as a plain value';
     }
-    is Acme::Parataxis::get_live_fiber_count(), $base, 'DESTROY drained the suspended generator cleanly';
+    is Parataxis::get_live_fiber_count(), $base, 'DESTROY drained the suspended generator cleanly';
 };
 #
 done_testing;

@@ -1,10 +1,10 @@
 use v5.40;
 use blib;
-use Time::HiRes     qw[time];
-use Acme::Parataxis qw[async fiber nursery await_sleep with_timeout];
-use Acme::Parataxis::Channel;
-use Acme::Parataxis::CancellationToken;
-use Acme::Parataxis::Nursery;
+use Time::HiRes qw[time];
+use Parataxis   qw[async fiber nursery await_sleep with_timeout];
+use Parataxis::Channel;
+use Parataxis::CancellationToken;
+use Parataxis::Nursery;
 use Test2::V1 -ipP;
 $|++;
 
@@ -17,7 +17,7 @@ $|++;
 #   (b) an enclosing with_timeout deadline firing while the child is parked in an inner nursery join.
 subtest 'a nursery cancelling a child parked in a with_timeout await reaps the grandchild' => sub {
     my ( $err, $inner_done ) = ( undef, 0 );
-    my $base = Acme::Parataxis::get_live_fiber_count();
+    my $base = Parataxis::get_live_fiber_count();
     async {
         $err = dies {
             nursery(
@@ -32,14 +32,14 @@ subtest 'a nursery cancelling a child parked in a with_timeout await reaps the g
             );
         };
     };
-    ok ref($err) && $err->isa('Acme::Parataxis::Error::Nursery'), 'the nursery aggregate is thrown';
+    ok ref($err) && $err->isa('Parataxis::Error::Nursery'), 'the nursery aggregate is thrown';
     like "$err", qr/^nursery failure: boom\b/, 'the real failure is the primary';
     ok !$inner_done, 'the grandchild inside the with_timeout was cancelled, not run to completion';
-    is Acme::Parataxis::get_live_fiber_count(), $base, 'no fiber leaked: the still-parked grandchild coroutine was reaped without crashing';
+    is Parataxis::get_live_fiber_count(), $base, 'no fiber leaked: the still-parked grandchild coroutine was reaped without crashing';
 };
 subtest 'the enclosing deadline fires while the child is parked in an inner nursery join' => sub {
     my ( $err, $done ) = ( undef, 0 );
-    my $base = Acme::Parataxis::get_live_fiber_count();
+    my $base = Parataxis::get_live_fiber_count();
     async {
         $err = dies {
             with_timeout(
@@ -60,9 +60,9 @@ subtest 'the enclosing deadline fires while the child is parked in an inner nurs
             );
         };
     };
-    ok ref($err) && $err->isa('Acme::Parataxis::Error::Timeout'), 'the outer timeout propagates to the caller';
-    ok !$done,                                                    'the deepest grandchild was cancelled and drained by the teardown';
-    is Acme::Parataxis::get_live_fiber_count(), $base, 'no fiber leaked: the still-parked grandchild coroutine was reaped without crashing';
+    ok ref($err) && $err->isa('Parataxis::Error::Timeout'), 'the outer timeout propagates to the caller';
+    ok !$done,                                              'the deepest grandchild was cancelled and drained by the teardown';
+    is Parataxis::get_live_fiber_count(), $base, 'no fiber leaked: the still-parked grandchild coroutine was reaped without crashing';
 };
 subtest 'the scheduler is clean afterwards: a later with_timeout runs normally' => sub {
     my $second;
@@ -92,7 +92,7 @@ subtest 'the scheduler is clean afterwards: a later with_timeout runs normally' 
 };
 subtest 'innermost deadline wins, the outermost acts as backstop' => sub {
     my ( $err, $elapsed );
-    my $ch = Acme::Parataxis::Channel->new;
+    my $ch = Parataxis::Channel->new;
     async {
         my $t0 = time;
         $err = dies {
@@ -105,12 +105,12 @@ subtest 'innermost deadline wins, the outermost acts as backstop' => sub {
         };
         $elapsed = ( time - $t0 ) * 1000;
     };
-    ok ref($err) && $err->isa('Acme::Parataxis::Error::Timeout'), 'the outer 20ms bound aborts the inner 2000ms bound';
-    ok $elapsed < 1000,                                           "aborted by the outer bound at ${elapsed}ms, not left to the inner bound";
+    ok ref($err) && $err->isa('Parataxis::Error::Timeout'), 'the outer 20ms bound aborts the inner 2000ms bound';
+    ok $elapsed < 1000,                                     "aborted by the outer bound at ${elapsed}ms, not left to the inner bound";
 };
 subtest 'the outer deadline still kills a re-park after the inner fires' => sub {
     my ( $inner_at, $inner_err, $repark_at, $repark_err );
-    my $ch = Acme::Parataxis::Channel->new;
+    my $ch = Parataxis::Channel->new;
     async {
         with_timeout(
             300,
@@ -126,13 +126,13 @@ subtest 'the outer deadline still kills a re-park after the inner fires' => sub 
             }
         );
     };
-    ok ref($inner_err)  && $inner_err->isa('Acme::Parataxis::Error::Timeout'),  'the inner deadline fires first';
-    ok ref($repark_err) && $repark_err->isa('Acme::Parataxis::Error::Timeout'), 'the outer deadline kills the re-park too';
+    ok ref($inner_err)  && $inner_err->isa('Parataxis::Error::Timeout'),  'the inner deadline fires first';
+    ok ref($repark_err) && $repark_err->isa('Parataxis::Error::Timeout'), 'the outer deadline kills the re-park too';
     ok $repark_at < 2000, "re-park lost at ${repark_at}ms under the 300ms backstop, it did not hang";
 };
 subtest 're-parking after the deadline fired fails fast instead of deadlocking' => sub {
     my ( $e1, $e2, $elapsed );
-    my $ch = Acme::Parataxis::Channel->new;
+    my $ch = Parataxis::Channel->new;
     async {
         with_timeout(
             50,
@@ -144,17 +144,16 @@ subtest 're-parking after the deadline fired fails fast instead of deadlocking' 
             }
         );
     };
-    ok $e1 && ref($e1) && $e1->isa('Acme::Parataxis::Error::Timeout'), 'the first park timed out';
-    ok $e2 && ref($e2) && $e2->isa('Acme::Parataxis::Error::Timeout'),
-        'the re-park under the fired deadline failed fast with ::Timeout (no deadlock)';
+    ok $e1 && ref($e1) && $e1->isa('Parataxis::Error::Timeout'), 'the first park timed out';
+    ok $e2 && ref($e2) && $e2->isa('Parataxis::Error::Timeout'), 'the re-park under the fired deadline failed fast with ::Timeout (no deadlock)';
     ok $elapsed < 500, "re-park failed fast at ${elapsed}ms, it did not wait";
 };
 subtest 'a re-park reuses the armed timer instead of arming a second one' => sub {
     my ( $first_err, $repark_err, $repark_at, $jobs );
-    my $ch  = Acme::Parataxis::Channel->new;
-    my $sig = Acme::Parataxis::Channel->new;
+    my $ch  = Parataxis::Channel->new;
+    my $sig = Parataxis::Channel->new;
     async {
-        my $tok = Acme::Parataxis::CancellationToken->new;
+        my $tok = Parataxis::CancellationToken->new;
         fiber { await_sleep(20); $tok->cancel; $sig->put(1) };
         fiber {
             with_timeout(
@@ -168,20 +167,20 @@ subtest 'a re-park reuses the armed timer instead of arming a second one' => sub
             );
         };
         $sig->get;    # the canceller fiber is done and its sleep job reclaimed: outstanding is exactly the one ~700ms helper
-        $jobs = Acme::Parataxis::get_outstanding_jobs();
+        $jobs = Parataxis::get_outstanding_jobs();
         await_sleep(700);
     };
-    ok $first_err && ref($first_err) && $first_err->isa('Acme::Parataxis::Error::Cancelled'), 'the cancel token tore the first park';
+    ok $first_err && ref($first_err) && $first_err->isa('Parataxis::Error::Cancelled'), 'the cancel token tore the first park';
     is $jobs, 1, 'only the original deadline helper is armed: the re-park did not stack a second timer for the same bound';
-    ok $repark_err && ref($repark_err) && $repark_err->isa('Acme::Parataxis::Error::Timeout'),
+    ok $repark_err && ref($repark_err) && $repark_err->isa('Parataxis::Error::Timeout'),
         'the re-park was served by the reused helper (::Timeout), so it did not deadlock';
     ok $repark_at < 5000 && $repark_at > 400, "re-park resolved at ${repark_at}ms - by the ~700ms deadline helper, not instantly";
 };
 subtest 'a cancel scope and a with_timeout deadline coexist on one park' => sub {
     my ( $err, $done );
     async {
-        my $ch  = Acme::Parataxis::Channel->new;
-        my $tok = Acme::Parataxis::CancellationToken->new;
+        my $ch  = Parataxis::Channel->new;
+        my $tok = Parataxis::CancellationToken->new;
         fiber {
             $tok->register;
             $err = dies {
@@ -193,8 +192,8 @@ subtest 'a cancel scope and a with_timeout deadline coexist on one park' => sub 
         $tok->cancel;
         await_sleep(30);
     };
-    ok $done,                                                               'the park settled';
-    ok $err && ref($err) && $err->isa('Acme::Parataxis::Error::Cancelled'), 'the cancel scope tore the deadline-bound park';
+    ok $done,                                                         'the park settled';
+    ok $err && ref($err) && $err->isa('Parataxis::Error::Cancelled'), 'the cancel scope tore the deadline-bound park';
 };
 #
 done_testing;

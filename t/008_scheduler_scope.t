@@ -1,13 +1,13 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber yield await];
+use Parataxis qw[async fiber yield await];
 use Test2::V1 -ipP;
 $|++;
 #
 subtest 'A created-but-never-run fiber does not block scheduler exit' => sub {
     ok lives {
         async {
-            my $f = Acme::Parataxis->new( code => sub { return 'idle' } );
+            my $f = Parataxis->new( code => sub { return 'idle' } );
             pass 'created a fiber object, never spawned it';
         };
     }, 'async with an idle ->new fiber returns';
@@ -55,7 +55,7 @@ subtest 'Deep nesting (three levels)' => sub {
 subtest 'Parked fiber woken by a callback (rouse pattern)' => sub {
     my $got;
     async {
-        my $fut = Acme::Parataxis->new( code => sub { die 'never run' } );
+        my $fut = Parataxis->new( code => sub { die 'never run' } );
         my $cb  = sub { $fut->set_result(@_) };
         fiber {
             $got = $fut->await;

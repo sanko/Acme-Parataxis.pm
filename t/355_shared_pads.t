@@ -1,7 +1,7 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber yield];
-use Acme::Parataxis::Channel;
+use Parataxis qw[async fiber yield];
+use Parataxis::Channel;
 use Test2::V1 -ipP;
 $|++;
 
@@ -51,13 +51,13 @@ sub staged ( $ch1, $ch2, $ready_ref, $go_ref, $name ) {
     lives { $got = $ch2->get } or $err = $@;
     report( $name, $lex, $got, $err );
 }
-my $base = Acme::Parataxis::get_live_fiber_count();
-my $chA1 = Acme::Parataxis::Channel->new( capacity => 4 );
-my $chA2 = Acme::Parataxis::Channel->new( capacity => 4 );
-my $chB  = Acme::Parataxis::Channel->new( capacity => 4 );
-my $chC1 = Acme::Parataxis::Channel->new( capacity => 4 );
-my $chC2 = Acme::Parataxis::Channel->new( capacity => 4 );
-my $chD  = Acme::Parataxis::Channel->new( capacity => 4 );
+my $base = Parataxis::get_live_fiber_count();
+my $chA1 = Parataxis::Channel->new( capacity => 4 );
+my $chA2 = Parataxis::Channel->new( capacity => 4 );
+my $chB  = Parataxis::Channel->new( capacity => 4 );
+my $chC1 = Parataxis::Channel->new( capacity => 4 );
+my $chC2 = Parataxis::Channel->new( capacity => 4 );
+my $chD  = Parataxis::Channel->new( capacity => 4 );
 my ( $rA, $rB, $rC, $rD ) = ( 0, 0, 0, 0 );
 my $ran = lives {
     async {
@@ -102,7 +102,7 @@ for my $spec ( [ A => 'wakeA2' ], [ B => 'wakeB' ], [ C => 'wakeC2' ], [ D => 'w
     is $r->[1], $expect,     "$name received its own value";
     is $r->[2], '',          "$name saw no error";
 }
-is Acme::Parataxis::get_live_fiber_count(), $base, 'and every fiber was reaped';
+is Parataxis::get_live_fiber_count(), $base, 'and every fiber was reaped';
 subtest 're-entrant spawn of an active sub does not clobber parent pad/CvDEPTH' => sub {
     my $worker;
     $worker = sub ($n) {

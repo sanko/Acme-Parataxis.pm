@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-This might be the last Acme release.
+Graduated from the Acme:: namespace.
 
 ### Fixed
 
@@ -107,41 +107,41 @@ Borrowing patterns from Rust, Erlang, Java, etc. to bring more familiar concurre
 
 ### Added
 
-- `Acme::Parataxis::Blocking`: CPU offloading onto a bounded pool of cloned interpreters via `spawn_blocking` (lazily loads threads/shared modules on first use).
+- `Parataxis::Blocking`: CPU offloading onto a bounded pool of cloned interpreters via `spawn_blocking` (lazily loads threads/shared modules on first use).
 - `spawn_blocking_fork`: Process-based CPU offloading for non-ithreads Perls with IPC via `Storable`, bounded worker pools, and signal-based cancellation via `kill_blocking_fork`.
-- `Acme::Parataxis::Actor`: Mailbox-driven actors with bounded queues, backpressure, `ask` (returning a `Future`), `send`, and graceful teardown.
-- `Acme::Parataxis::Supervisor`: OTP-style supervision trees supporting `OneForOne`, `OneForAll`, and `RestForOne` restart strategies with configurable restart budgets.
+- `Parataxis::Actor`: Mailbox-driven actors with bounded queues, backpressure, `ask` (returning a `Future`), `send`, and graceful teardown.
+- `Parataxis::Supervisor`: OTP-style supervision trees supporting `OneForOne`, `OneForAll`, and `RestForOne` restart strategies with configurable restart budgets.
 - Synchronization primitives:
-  - `Acme::Parataxis::Sync::Mutex`: Non-reentrant lock with strict FIFO hand-off and ownership tracking.
-  - `Acme::Parataxis::Sync::RwLock`: Writer-preferring, reentrant read/write lock.
-  - `Acme::Parataxis::Sync::WaitGroup`: Fiber job counter (`add`, `done`, `wait`).
-  - `Acme::Parataxis::Sync::Barrier`: Reusable phase rendezvous point.
-  - `Acme::Parataxis::Sync::Once`: Race-safe, single-execution initializer.
+  - `Parataxis::Sync::Mutex`: Non-reentrant lock with strict FIFO hand-off and ownership tracking.
+  - `Parataxis::Sync::RwLock`: Writer-preferring, reentrant read/write lock.
+  - `Parataxis::Sync::WaitGroup`: Fiber job counter (`add`, `done`, `wait`).
+  - `Parataxis::Sync::Barrier`: Reusable phase rendezvous point.
+  - `Parataxis::Sync::Once`: Race-safe, single-execution initializer.
 - Structured concurrency & flow control:
   - `nursery( sub ($n) { ... } )`: Structured fiber scopes where child errors cancel siblings and propagate outward.
   - `pmap( { concurrency => $n, }, sub ( $item ) { ... }, @items )`: Parallel list mapping over a bounded fiber pool.
   - `with_timeout( $ms, [ $token, ] $code )` and `with_cancel( $code )`: Cooperative deadline and cancellation scopes.
-  - `Acme::Parataxis::CancellationToken`: Cooperative park-interrupt token.
-  - `Acme::Parataxis::Local`: Fiber-local ambient storage.
-  - `Acme::Parataxis::Generator`: Stackful, lazy pull iterator.
-  - `Acme::Parataxis::Monitor`: Non-owning fiber observer.
+  - `Parataxis::CancellationToken`: Cooperative park-interrupt token.
+  - `Parataxis::Local`: Fiber-local ambient storage.
+  - `Parataxis::Generator`: Stackful, lazy pull iterator.
+  - `Parataxis::Monitor`: Non-owning fiber observer.
 - Channels & Streams:
-  - `Acme::Parataxis::Channel::select`: CSP-style waiting across multiple channels with random case selection to prevent starvation.
+  - `Parataxis::Channel::select`: CSP-style waiting across multiple channels with random case selection to prevent starvation.
   - `try_get` / `try_put` non-blocking channel operations and per-channel timeout configurations.
-  - `Acme::Parataxis::Stream`: Backpressure-driven channel pipelines (`map`, `filter`, `batch`, `batch_time`, `throttle`).
-  - `Acme::Parataxis::Ticker`: Drift-free interval timer.
-  - `Acme::Parataxis::RateLimiter`: Token bucket limiter driven by `Ticker`.
-- Software Transactional Memory (STM): `Acme::Parataxis::TVar` cells and `atomically` transactions with conflict detection and `retry()`.
+  - `Parataxis::Stream`: Backpressure-driven channel pipelines (`map`, `filter`, `batch`, `batch_time`, `throttle`).
+  - `Parataxis::Ticker`: Drift-free interval timer.
+  - `Parataxis::RateLimiter`: Token bucket limiter driven by `Ticker`.
+- Software Transactional Memory (STM): `Parataxis::TVar` cells and `atomically` transactions with conflict detection and `retry()`.
 - Future combinators: `wait_all` and `wait_any`.
 - Event loop & OS integration:
-  - Event loop drivers: `Acme::Parataxis::Driver::Mojo` and `Acme::Parataxis::Driver::IOAsync`.
-  - Transparent unblocking (`Acme::Parataxis::Compat`): Opt-in cooperative `CORE::GLOBAL` overrides for `sleep`, `read`, and `sysread`.
+  - Event loop drivers: `Parataxis::Driver::Mojo` and `Parataxis::Driver::IOAsync`.
+  - Transparent unblocking (`Parataxis::Compat`): Opt-in cooperative `CORE::GLOBAL` overrides for `sleep`, `read`, and `sysread`.
   - Deterministic virtual clock via `run( virtual => 1 )` and `advance( $ms )`.
   - Graceful shutdown handlers via `run( on_shutdown => ... )` for `SIGINT`/`SIGTERM`.
   - `fd_setsize()` introspection helper.
 - Diagnostics & Introspection:
   - `dump_fibers()` and backtrace-rich deadlock diagnostics.
-  - New exceptions: `Acme::Parataxis::Error`, `Error::Cancelled`, and `Error::Timeout`.
+  - New exceptions: `Parataxis::Error`, `Error::Cancelled`, and `Error::Timeout`.
   - Verified Perl `defer` compatibility within fiber scopes.
 
 ### Fixed
@@ -161,7 +161,7 @@ Borrowing patterns from Rust, Erlang, Java, etc. to bring more familiar concurre
 - Prevented uninitialized memory bugs in BSD `get_cpu_count` sysctl lookups.
 - `exit()` from inside yielded fibers is now safely trapped and re-raised across all platforms.
 - Fixed pad argument and buffer truncation when multiple fibers park inside the same shared subroutine.
-- Resolved `Can't undef active subroutine` when disabling `Acme::Parataxis::Compat` by correctly cleaning up fabricated `CvDEPTH` frames.
+- Resolved `Can't undef active subroutine` when disabling `Parataxis::Compat` by correctly cleaning up fabricated `CvDEPTH` frames.
 - Corrected C function signature for `para_release_cv_depth` under Affix on Windows.
 - Fixed `Can't undef active subroutine during global destruction` when multiple fibers park concurrently in the same CV (Pass 1c depth settlement).
 - Traversed nested runlevels (`si_prev`/`si_next`) during depth settlement to prevent `cx_popsub_args` assertion failures inside test subtest blocks.
@@ -181,10 +181,10 @@ Anyway, the major win is that fiber hot path has been moved from Perl into C and
 
 ### Added
 
-- `Acme::Parataxis::Channel`: a buffered FIFO message queue for producer/consumer patterns between fibers. Writers block when full, readers when empty; a capacity of `1` makes it a rendezvous point. Built on two semaphores.
-- `Acme::Parataxis::Future`: a one-shot placeholder for an eventual computation result. A producer fires `set_result`/`set_error` exactly once; consumers pick it up with `await`/`result` or register an `on_ready` callback.
-- `Acme::Parataxis::Semaphore`: a counting semaphore with no ownership: blocked fibers are parked (no busy-wait) and resumed FIFO as permits become available.
-- `Acme::Parataxis::Signal`: a two-state flag with a FIFO queue of waiters. `send` latches the signal so a later `wait` consumes it immediately, while `broadcast` wakes every queued waiter at once (and drops if nobody is waiting).
+- `Parataxis::Channel`: a buffered FIFO message queue for producer/consumer patterns between fibers. Writers block when full, readers when empty; a capacity of `1` makes it a rendezvous point. Built on two semaphores.
+- `Parataxis::Future`: a one-shot placeholder for an eventual computation result. A producer fires `set_result`/`set_error` exactly once; consumers pick it up with `await`/`result` or register an `on_ready` callback.
+- `Parataxis::Semaphore`: a counting semaphore with no ownership: blocked fibers are parked (no busy-wait) and resumed FIFO as permits become available.
+- `Parataxis::Signal`: a two-state flag with a FIFO queue of waiters. `send` latches the signal so a later `wait` consumes it immediately, while `broadcast` wakes every queued waiter at once (and drops if nobody is waiting).
 
 ### Fixed
 
@@ -311,22 +311,22 @@ Another dist targetting a specific CPAN smoker. I cannot replicate the failure i
 
 - It exists! It shouldn't but it does.
 
-[Unreleased]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.1.7...HEAD
-[v0.1.7]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.1.6...v0.1.7
-[v0.1.6]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.1.5...v0.1.6
-[v0.1.5]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.1.4...v0.1.5
-[v0.1.4]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.1.3...v0.1.4
-[v0.1.3]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.1.2...v0.1.3
-[v0.1.2]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.1.1...v0.1.2
-[v0.1.1]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.1.0...v0.1.1
-[v0.1.0]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.0.10...v0.1.0
-[v0.0.10]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.0.9...v0.0.10
-[v0.0.9]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.0.8...v0.0.9
-[v0.0.8]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.0.7...v0.0.8
-[v0.0.7]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.0.6...v0.0.7
-[v0.0.6]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.0.5...v0.0.6
-[v0.0.5]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.0.4...v0.0.5
-[v0.0.4]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.0.3...v0.0.4
-[v0.0.3]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.0.2...v0.0.3
-[v0.0.2]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.0.1...v0.0.2
-[v0.0.1]: https://github.com/sanko/Acme-Parataxis.pm/releases/tag/v0.0.1
+[Unreleased]: https://github.com/sanko/Parataxis.pm/compare/v0.1.7...HEAD
+[v0.1.7]: https://github.com/sanko/Parataxis.pm/compare/v0.1.6...v0.1.7
+[v0.1.6]: https://github.com/sanko/Parataxis.pm/compare/v0.1.5...v0.1.6
+[v0.1.5]: https://github.com/sanko/Parataxis.pm/compare/v0.1.4...v0.1.5
+[v0.1.4]: https://github.com/sanko/Parataxis.pm/compare/v0.1.3...v0.1.4
+[v0.1.3]: https://github.com/sanko/Parataxis.pm/compare/v0.1.2...v0.1.3
+[v0.1.2]: https://github.com/sanko/Parataxis.pm/compare/v0.1.1...v0.1.2
+[v0.1.1]: https://github.com/sanko/Parataxis.pm/compare/v0.1.0...v0.1.1
+[v0.1.0]: https://github.com/sanko/Parataxis.pm/compare/v0.0.10...v0.1.0
+[v0.0.10]: https://github.com/sanko/Parataxis.pm/compare/v0.0.9...v0.0.10
+[v0.0.9]: https://github.com/sanko/Parataxis.pm/compare/v0.0.8...v0.0.9
+[v0.0.8]: https://github.com/sanko/Parataxis.pm/compare/v0.0.7...v0.0.8
+[v0.0.7]: https://github.com/sanko/Parataxis.pm/compare/v0.0.6...v0.0.7
+[v0.0.6]: https://github.com/sanko/Parataxis.pm/compare/v0.0.5...v0.0.6
+[v0.0.5]: https://github.com/sanko/Parataxis.pm/compare/v0.0.4...v0.0.5
+[v0.0.4]: https://github.com/sanko/Parataxis.pm/compare/v0.0.3...v0.0.4
+[v0.0.3]: https://github.com/sanko/Parataxis.pm/compare/v0.0.2...v0.0.3
+[v0.0.2]: https://github.com/sanko/Parataxis.pm/compare/v0.0.1...v0.0.2
+[v0.0.1]: https://github.com/sanko/Parataxis.pm/releases/tag/v0.0.1

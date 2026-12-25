@@ -1,15 +1,15 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber yield];
-use Acme::Parataxis::Actor;
-use Acme::Parataxis::Supervisor;
-use Acme::Parataxis::Error;
+use Parataxis qw[async fiber yield];
+use Parataxis::Actor;
+use Parataxis::Supervisor;
+use Parataxis::Error;
 use Test2::V1 -ipP;
 $|++;
 
 # OTP-style supervisor trees. Children are supervised actors (or nested supervisors) that
 # are restarted when they die, per restart strategy, until a restart budget runs out - at which
-# point the tree stops and run() fails with an aggregate Acme::Parataxis::Error::Supervisor.
+# point the tree stops and run() fails with an aggregate Parataxis::Error::Supervisor.
 #
 # Every assertion below is paired with a control: an untouched sibling, a second strategy, a budget
 # nobody can exhaust, or the same crash loop under a window that does not expire.
@@ -17,7 +17,7 @@ $|++;
 # anything else, so a restarted child is distinguishable from a dead one by asking it something.
 sub make_child ( $name, $capacity = 4 ) {
     return sub {
-        Acme::Parataxis::Actor->spawn(
+        Parataxis::Actor->spawn(
             sub ( $self, $msg ) {
                 return "hello from $name" if $msg eq 'hi';
                 die "$name exploded"      if $msg eq 'boom';
@@ -32,7 +32,7 @@ sub make_child ( $name, $capacity = 4 ) {
 # A child that dies as soon as it handles anything, so a restart loop needs no driver at all.
 sub make_suicide () {
     return sub {
-        my $actor = Acme::Parataxis::Actor->spawn( sub ( $self, $msg ) { die "kamikaze: $msg" }, 4, supervised => 1 );
+        my $actor = Parataxis::Actor->spawn( sub ( $self, $msg ) { die "kamikaze: $msg" }, 4, supervised => 1 );
         $actor->send('boom');
         return $actor;
     };
@@ -60,21 +60,21 @@ sub ask_err ($future) {
     return "$@";
 }
 subtest 'configuration and registration are validated' => sub {
-    my $sup = Acme::Parataxis::Supervisor->new;
+    my $sup = Parataxis::Supervisor->new;
     is $sup->strategy,     'OneForOne', 'default strategy';
     is $sup->max_restarts, 5,           'default restart budget';
     is $sup->within,       60,          'default window in seconds';
     ok !$sup->running,  'a fresh supervisor is not running';
     ok !$sup->stopping, 'and has not been stopped';
-    ok dies { Acme::Parataxis::Supervisor->new( strategy     => 'Whatever' ) }, 'an unknown strategy is rejected';
-    ok dies { Acme::Parataxis::Supervisor->new( max_restarts => -1 ) },         'a negative budget is rejected';
-    ok dies { Acme::Parataxis::Supervisor->new( within       => -5 ) },         'a negative window is rejected';
-    ok dies { Acme::Parataxis::Supervisor->new( within       => 'soon' ) },     'a non-numeric window is rejected';
-    ok dies { Acme::Parataxis::Supervisor->new( within       => '1e3' ) },      'so is an exponent, not a number of seconds';
-    ok dies { Acme::Parataxis::Supervisor->new( within       => undef ) },      'and so is no window at all';
-    ok lives { Acme::Parataxis::Supervisor->new( within   => 0.5 ) },                                          'a fractional window is accepted';
-    ok lives { Acme::Parataxis::Supervisor->new( strategy => 'RestForOne', max_restarts => 0, within => 0 ) }, 'a valid configuration is accepted';
-    my $reg = Acme::Parataxis::Supervisor->new;
+    ok dies { Parataxis::Supervisor->new( strategy     => 'Whatever' ) }, 'an unknown strategy is rejected';
+    ok dies { Parataxis::Supervisor->new( max_restarts => -1 ) },         'a negative budget is rejected';
+    ok dies { Parataxis::Supervisor->new( within       => -5 ) },         'a negative window is rejected';
+    ok dies { Parataxis::Supervisor->new( within       => 'soon' ) },     'a non-numeric window is rejected';
+    ok dies { Parataxis::Supervisor->new( within       => '1e3' ) },      'so is an exponent, not a number of seconds';
+    ok dies { Parataxis::Supervisor->new( within       => undef ) },      'and so is no window at all';
+    ok lives { Parataxis::Supervisor->new( within   => 0.5 ) },                                          'a fractional window is accepted';
+    ok lives { Parataxis::Supervisor->new( strategy => 'RestForOne', max_restarts => 0, within => 0 ) }, 'a valid configuration is accepted';
+    my $reg = Parataxis::Supervisor->new;
     ok dies { $reg->supervise('not a child') },                   'supervise() rejects something that is not a child';
     ok lives { $reg->supervise( make_child('a'), name => 'a' ) }, 'and accepts a factory';
     ok dies { $reg->supervise( make_child('b'), name => 'a' ) }, 'a duplicate child name is rejected';
@@ -84,11 +84,11 @@ subtest 'configuration and registration are validated' => sub {
     ok $off_loop, 'run() outside a scheduled fiber is rejected';
     like "$off_loop", qr[scheduled fiber], 'and says why';
     async {
-        my $childless = Acme::Parataxis::Supervisor->new;
+        my $childless = Parataxis::Supervisor->new;
         my $no_kids   = dies { $childless->run };
         ok $no_kids, 'run() with nothing to supervise is rejected';
         like "$no_kids", qr[at least one supervised child], 'instead of blocking forever';
-        my $again = Acme::Parataxis::Supervisor->new;
+        my $again = Parataxis::Supervisor->new;
         $again->supervise( make_child('a'), name => 'a' );
         fiber {
             wait_for( sub { all_alive( $again, 'a' ) } );
@@ -106,9 +106,9 @@ subtest 'configuration and registration are validated' => sub {
     };
 };
 subtest 'OneForOne restarts the child that died and never touches its siblings' => sub {
-    my $base = Acme::Parataxis::get_live_fiber_count();
+    my $base = Parataxis::get_live_fiber_count();
     async {
-        my $sup = Acme::Parataxis::Supervisor->new( strategy => 'OneForOne' );
+        my $sup = Parataxis::Supervisor->new( strategy => 'OneForOne' );
         $sup->supervise( make_child($_), name => $_ ) for qw[a b c];
         fiber {
             ok wait_for( sub { all_alive( $sup, qw[a b c] ) } ), 'all three children came up';
@@ -128,12 +128,12 @@ subtest 'OneForOne restarts the child that died and never touches its siblings' 
         $sup->run;
         ok !$sup->running, 'the tree stopped';
     };
-    is Acme::Parataxis::get_live_fiber_count(), $base, 'and left no fiber behind';
+    is Parataxis::get_live_fiber_count(), $base, 'and left no fiber behind';
 };
 subtest 'OneForAll restarts the whole set, because the children share the broken state' => sub {
-    my $base = Acme::Parataxis::get_live_fiber_count();
+    my $base = Parataxis::get_live_fiber_count();
     async {
-        my $sup = Acme::Parataxis::Supervisor->new( strategy => 'OneForAll' );
+        my $sup = Parataxis::Supervisor->new( strategy => 'OneForAll' );
         $sup->supervise( make_child($_), name => $_ ) for qw[a b c];
         fiber {
             ok wait_for( sub { all_alive( $sup, qw[a b c] ) } ), 'all three children came up';
@@ -152,12 +152,12 @@ subtest 'OneForAll restarts the whole set, because the children share the broken
         };
         $sup->run;
     };
-    is Acme::Parataxis::get_live_fiber_count(), $base, 'and left no fiber behind';
+    is Parataxis::get_live_fiber_count(), $base, 'and left no fiber behind';
 };
 subtest 'RestForOne restarts the dying child and everything started after it' => sub {
-    my $base = Acme::Parataxis::get_live_fiber_count();
+    my $base = Parataxis::get_live_fiber_count();
     async {
-        my $sup = Acme::Parataxis::Supervisor->new( strategy => 'RestForOne' );
+        my $sup = Parataxis::Supervisor->new( strategy => 'RestForOne' );
         $sup->supervise( make_child($_), name => $_ ) for qw[a b c];
         fiber {
             ok wait_for( sub { all_alive( $sup, qw[a b c] ) } ), 'all three children came up';
@@ -181,13 +181,12 @@ subtest 'RestForOne restarts the dying child and everything started after it' =>
         };
         $sup->run;
     };
-    is Acme::Parataxis::get_live_fiber_count(), $base, 'and left no fiber behind';
+    is Parataxis::get_live_fiber_count(), $base, 'and left no fiber behind';
 };
 subtest 'an already-spawned actor is adopted, a factory builds one when the tree starts' => sub {
     async {
-        my $adopted
-            = Acme::Parataxis::Actor->spawn( sub ( $self, $msg ) { $msg eq 'boom' ? die 'adopted exploded' : "adopted:$msg" }, 4, supervised => 1 );
-        my $sup = Acme::Parataxis::Supervisor->new;
+        my $adopted = Parataxis::Actor->spawn( sub ( $self, $msg ) { $msg eq 'boom' ? die 'adopted exploded' : "adopted:$msg" }, 4, supervised => 1 );
+        my $sup     = Parataxis::Supervisor->new;
         $sup->supervise( $adopted,           name => 'adopted' );
         $sup->supervise( make_child('made'), name => 'made' );
         fiber {
@@ -204,18 +203,18 @@ subtest 'an already-spawned actor is adopted, a factory builds one when the tree
     };
 };
 subtest 'restart budget exhaustion fails the tree with an aggregate error' => sub {
-    my $base = Acme::Parataxis::get_live_fiber_count();
+    my $base = Parataxis::get_live_fiber_count();
     my $sup1;
     my $survived = lives {
         async {
-            $sup1 = Acme::Parataxis::Supervisor->new( max_restarts => 2, within => 60 );
+            $sup1 = Parataxis::Supervisor->new( max_restarts => 2, within => 60 );
             $sup1->supervise( make_suicide(), name => 'kamikaze' );
             $sup1->run;
         };
     };
     my $e = $@;
     ok !$survived, 'run() died once the budget ran out' or diag $e;
-    isa_ok $e, 'Acme::Parataxis::Error::Supervisor';
+    isa_ok $e, 'Parataxis::Error::Supervisor';
     is $e->child, 'kamikaze',   'naming the child that blew the budget';
     is $e->kind,  'supervisor', 'kind is supervisor';
     like "$e", qr[restart budget], 'the message says what happened';
@@ -225,13 +224,13 @@ subtest 'restart budget exhaustion fails the tree with an aggregate error' => su
     like "$e->primary", qr[kamikaze], 'and it is the child crash, not a cancellation';
     ok !$sup1->running,                     'the tree is not running after the failure';
     ok !$sup1->child('kamikaze')->is_alive, 'and its last instance died with it';
-    is Acme::Parataxis::get_live_fiber_count(), $base, 'every fiber of the tree was reaped';
+    is Parataxis::get_live_fiber_count(), $base, 'every fiber of the tree was reaped';
 
     # Control: the identical crash loop under a budget nobody can exhaust never fails.
     my $sup;
     my $ok = lives {
         async {
-            $sup = Acme::Parataxis::Supervisor->new( max_restarts => 50, within => 60 );
+            $sup = Parataxis::Supervisor->new( max_restarts => 50, within => 60 );
             $sup->supervise( make_suicide(), name => 'kamikaze' );
             fiber {
                 ok wait_for( sub { $sup->restarts >= 3 } ), 'the control tree restarted three times over';
@@ -242,13 +241,13 @@ subtest 'restart budget exhaustion fails the tree with an aggregate error' => su
     };
     ok $ok, 'the control run returned normally instead of failing' or diag $@;
     cmp_ok $sup->restarts, '>=', 3, 'with the restarts to prove it was really crashing';
-    is Acme::Parataxis::get_live_fiber_count(), $base, 'and it left no fiber behind either';
+    is Parataxis::get_live_fiber_count(), $base, 'and it left no fiber behind either';
 };
 subtest 'within => 0 keeps nothing in the window, so the same budget never trips' => sub {
     my $sup;
     my $ok = lives {
         async {
-            $sup = Acme::Parataxis::Supervisor->new( max_restarts => 2, within => 0 );
+            $sup = Parataxis::Supervisor->new( max_restarts => 2, within => 0 );
             $sup->supervise( make_suicide(), name => 'kamikaze' );
             fiber {
                 ok wait_for( sub { $sup->restarts >= 4 } ), 'restarted four times on a budget of two';
@@ -263,14 +262,14 @@ subtest 'within => 0 keeps nothing in the window, so the same budget never trips
 subtest 'a child factory that dies counts as a death of that child' => sub {
     my $survived = lives {
         async {
-            my $sup = Acme::Parataxis::Supervisor->new( max_restarts => 1, within => 60 );
+            my $sup = Parataxis::Supervisor->new( max_restarts => 1, within => 60 );
             $sup->supervise( sub { die 'the factory itself exploded' }, name => 'bad' );
             $sup->run;
         };
     };
     my $e = $@;
     ok !$survived, 'the tree gave up on a child that cannot even be started' or diag $e;
-    isa_ok $e, 'Acme::Parataxis::Error::Supervisor';
+    isa_ok $e, 'Parataxis::Error::Supervisor';
     is $e->child, 'bad', 'naming the child';
     my @failures = $e->failures;
     is scalar @failures, 2, 'the first factory death restarted it, the second exhausted the budget';
@@ -278,10 +277,10 @@ subtest 'a child factory that dies counts as a death of that child' => sub {
 };
 subtest 'nested supervisors restart their own children, and are restarted in turn' => sub {
     async {
-        my $inner = Acme::Parataxis::Supervisor->new( max_restarts => 1, within => 60 );
+        my $inner = Parataxis::Supervisor->new( max_restarts => 1, within => 60 );
         $inner->supervise( make_child('x'), name => 'x' );
         $inner->supervise( make_child('y'), name => 'y' );
-        my $outer = Acme::Parataxis::Supervisor->new;
+        my $outer = Parataxis::Supervisor->new;
         $outer->supervise( $inner, name => 'inner' );
         fiber {
             ok wait_for( sub { all_alive( $inner, qw[x y] ) } ), 'the inner tree came up under the outer one';
@@ -310,10 +309,10 @@ subtest 'nested supervisors restart their own children, and are restarted in tur
     };
 };
 subtest 'asks in flight at the moment of death are failed, never hung or silently dropped' => sub {
-    my $base = Acme::Parataxis::get_live_fiber_count();
+    my $base = Parataxis::get_live_fiber_count();
     my $check;
     async {
-        my $sup = Acme::Parataxis::Supervisor->new;
+        my $sup = Parataxis::Supervisor->new;
         $sup->supervise( make_child( 'w', 4 ), name => 'w' );    # capacity 4: two asks queue without parking
         fiber {
             ok wait_for( sub { all_alive( $sup, 'w' ) } ), 'the child came up';
@@ -337,14 +336,14 @@ subtest 'asks in flight at the moment of death are failed, never hung or silentl
     like $check->[0], qr[w exploded], 'the ask being handled failed with the handler error';
     like $check->[1], qr[w exploded], 'the ask queued behind it failed too, it did not hang';
     like $check->[2], qr[w exploded], 'and so did the one behind that';
-    is $check->[3],                             'hello from w', 'while the restarted actor answers on its own fresh mailbox';
-    is Acme::Parataxis::get_live_fiber_count(), $base,          'and nothing outlived the tree';
+    is $check->[3],                       'hello from w', 'while the restarted actor answers on its own fresh mailbox';
+    is Parataxis::get_live_fiber_count(), $base,          'and nothing outlived the tree';
 };
 subtest 'a sender parked on a full mailbox is woken and failed, not stranded' => sub {
-    my $base = Acme::Parataxis::get_live_fiber_count();
+    my $base = Parataxis::get_live_fiber_count();
     my $check;
     async {
-        my $sup = Acme::Parataxis::Supervisor->new;
+        my $sup = Parataxis::Supervisor->new;
         $sup->supervise( make_child( 'w', 1 ), name => 'w' );    # capacity 1: the second ask parks in put()
         fiber {
             ok wait_for( sub { all_alive( $sup, 'w' ) } ), 'the child came up';
@@ -362,14 +361,14 @@ subtest 'a sender parked on a full mailbox is woken and failed, not stranded' =>
     };
     like $check->[0], qr[w exploded], 'the handled ask failed with the handler error';
     like $check->[1], qr[w exploded], 'the parked sender was released and failed instead of waiting forever';
-    is $check->[2],                             'hello from w', 'and the replacement answers';
-    is Acme::Parataxis::get_live_fiber_count(), $base,          'nothing outlived the tree';
+    is $check->[2],                       'hello from w', 'and the replacement answers';
+    is Parataxis::get_live_fiber_count(), $base,          'nothing outlived the tree';
 };
 subtest 'stop() takes the whole tree down and leaves no fiber behind' => sub {
-    my $base = Acme::Parataxis::get_live_fiber_count();
+    my $base = Parataxis::get_live_fiber_count();
     my $sup;
     async {
-        $sup = Acme::Parataxis::Supervisor->new;
+        $sup = Parataxis::Supervisor->new;
         $sup->supervise( make_child($_), name => $_ ) for qw[a b c];
         my $names;
         fiber {
@@ -384,7 +383,7 @@ subtest 'stop() takes the whole tree down and leaves no fiber behind' => sub {
         is $names, 'a,b,c', 'the driver saw the same three children';
     };
     ok !$sup->running, 'the supervisor stayed stopped';
-    is Acme::Parataxis::get_live_fiber_count(), $base, 'every fiber of the tree was reaped';
+    is Parataxis::get_live_fiber_count(), $base, 'every fiber of the tree was reaped';
     for my $name (qw[a b c]) {
         ok !$sup->child($name)->is_alive, "child $name is gone";
     }

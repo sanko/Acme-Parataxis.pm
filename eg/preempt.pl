@@ -1,15 +1,15 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[:all];
+use Parataxis qw[:all];
 $|++;
 
 # Set threshold to 100 maybe_yield() calls (very low for demo)
-Acme::Parataxis::set_preempt_threshold(100);
-Acme::Parataxis::run(
+Parataxis::set_preempt_threshold(100);
+Parataxis::run(
     sub {
         say 'Starting cooperative preemption demo...';
         my @futures;
-        push @futures, Acme::Parataxis->spawn(
+        push @futures, Parataxis->spawn(
             sub {
                 my $count = 0;
                 while ( $count < 5 ) {
@@ -24,7 +24,7 @@ Acme::Parataxis::run(
                 say '  [A] finished';
             }
         );
-        push @futures, Acme::Parataxis->spawn(
+        push @futures, Parataxis->spawn(
             sub {
                 my $count = 0;
                 while ( $count < 5 ) {

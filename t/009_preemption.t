@@ -1,27 +1,27 @@
 use v5.40;
 use Test2::V1 -ipP;
 use blib;
-use Acme::Parataxis;
+use Parataxis;
 $|++;
 #
 my $log = '';
 
 # Set threshold to 5, once via the documented function form and once via the class-method form (both must route to the same C setter).
-Acme::Parataxis::set_preempt_threshold(5);
-Acme::Parataxis->set_preempt_threshold(5);
-my $c1 = Acme::Parataxis->new(
+Parataxis::set_preempt_threshold(5);
+Parataxis->set_preempt_threshold(5);
+my $c1 = Parataxis->new(
     code => sub {
         for ( 1 .. 10 ) {
             $log .= 'A';
-            Acme::Parataxis->maybe_yield();
+            Parataxis->maybe_yield();
         }
     }
 );
-my $c2 = Acme::Parataxis->new(
+my $c2 = Parataxis->new(
     code => sub {
         for ( 1 .. 10 ) {
             $log .= 'B';
-            Acme::Parataxis->maybe_yield();
+            Parataxis->maybe_yield();
         }
     }
 );

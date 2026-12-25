@@ -1,6 +1,6 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[:all];
+use Parataxis qw[:all];
 $|++;
 
 # Demonstrate Thread Affinity / Core ID using modern API

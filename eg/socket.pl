@@ -1,11 +1,11 @@
 use v5.40;
 use blib;
 $|++;
-use Acme::Parataxis;
+use Parataxis;
 use IO::Socket::INET;
 
 # Create a simple echo server in a coroutine
-Acme::Parataxis::run(
+Parataxis::run(
     sub {
         my $server = IO::Socket::INET->new( LocalAddr => '127.0.0.1', LocalPort => 0, Proto => 'tcp', Listen => 5, Reuse => 1 ) or
             die 'Could not create server: ' . $!;
@@ -14,7 +14,7 @@ Acme::Parataxis::run(
         $server->autoflush(1);
         say "Server listening on 127.0.0.1:$port";
         my $client_done = 0;
-        Acme::Parataxis->spawn(
+        Parataxis->spawn(
             sub {
                 say 'Client starting...';
                 my $client = IO::Socket::INET->new( PeerAddr => '127.0.0.1', PeerPort => $port, Proto => 'tcp' ) or
@@ -22,16 +22,16 @@ Acme::Parataxis::run(
                 $client->blocking(0);
                 $client->autoflush(1);
                 say 'Client connected, waiting to write...';
-                Acme::Parataxis->await_write($client);
+                Parataxis->await_write($client);
                 $client->print("Hello from Parataxis!\n");
                 say 'Client waiting for response...';
-                Acme::Parataxis->await_read($client);
+                Parataxis->await_read($client);
                 my $line = <$client>;
                 say 'Client received: ' . ( $line // 'UNDEF' );
                 $client->close();
                 $client_done = 1;
                 say 'Client finished, stopping runtime...';
-                Acme::Parataxis::stop();
+                Parataxis::stop();
             }
         );
         while ( !$client_done ) {
@@ -39,23 +39,23 @@ Acme::Parataxis::run(
             # Check if there is a connection waiting (non-blocking-ish)
             # We use a short sleep to not hog the CPU while polling client_done
             # but in a real app you'd just wait on the server socket.
-            my $res = Acme::Parataxis->await_read($server);
+            my $res = Parataxis->await_read($server);
             last if $client_done;    # Check immediately after waking up
             if ( $res > 0 ) {
                 my $conn = $server->accept();
                 if ($conn) {
                     say 'Server accepted connection!';
-                    Acme::Parataxis->spawn(
+                    Parataxis->spawn(
                         sub {
                             $conn->blocking(0);
                             $conn->autoflush(1);
                             say '  Handler started for ' . fileno($conn);
-                            Acme::Parataxis->await_read($conn);
+                            Parataxis->await_read($conn);
                             my $line = <$conn>;
                             if ( defined $line ) {
                                 chomp $line;
                                 say '  Server echoing: ' . $line;
-                                Acme::Parataxis->await_write($conn);
+                                Parataxis->await_write($conn);
                                 $conn->print("Echo: $line\n");
                             }
                             else {

@@ -1,4 +1,4 @@
-# Contributing to Acme::Parataxis
+# Contributing to Parataxis
 
 Thanks for your interest in contributing! This guide covers how to set up a
 development environment, run the test suite, and submit changes.
@@ -19,7 +19,7 @@ From a clone of the repository:
     perl Build.PL
     ./Build
 
-This builds `Acme::Parataxis` and installs a local xmake into `blib/`.
+This builds `Parataxis` and installs a local xmake into `blib/`.
 
 ### Running the tests
 
@@ -56,7 +56,7 @@ Please make sure your PR:
 
 ## Reporting bugs
 
-Open a [GitHub issue](https://github.com/sanko/Acme-Parataxis.pm/issues) with:
+Open a [GitHub issue](https://github.com/sanko/Parataxis.pm/issues) with:
 
 - Perl version (`perl -V`, `$^O`)
 - A minimal, reproducible example
@@ -67,4 +67,4 @@ Security issues should be reported privately. See [SECURITY.md](SECURITY.md).
 ## Contact
 
 - Maintainer: Sanko Robinson - <https://github.com/sanko>
-- Repository: https://github.com/sanko/Acme-Parataxis.pm
+- Repository: https://github.com/sanko/Parataxis.pm

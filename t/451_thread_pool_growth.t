@@ -1,11 +1,11 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber await_sleep];
+use Parataxis qw[async fiber await_sleep];
 use Test2::V1 -ipP;
 no warnings qw[recursion];    # fibers run on separate heap stacks; Perl's C-stack-depth heuristic misfires there
 use Time::HiRes qw[time];
 $|++;
-my $BASE = Acme::Parataxis::get_live_fiber_count();
+my $BASE = Parataxis::get_live_fiber_count();
 
 # init_threads seeds the pool with two workers and submit_c_job used to grow it only when jobs were ALREADY pending
 # BEFORE the new job was inserted. A lone submission against a pool whose every worker sat in a long TASK_SLEEP thus saw
@@ -22,11 +22,11 @@ subtest 'a lone short sleep gets its own worker instead of queueing behind long 
             my $ms = $_;
             fiber { await_sleep($ms); push @long_done, [ $ms, ( time - $t0 ) * 1000 ] }
         } 600, 400;
-        Acme::Parataxis->yield while Acme::Parataxis::get_outstanding_jobs() < 2;
+        Parataxis->yield while Parataxis::get_outstanding_jobs() < 2;
         my $t = time;
         await_sleep(10);
         $short_ms  = ( time - $t ) * 1000;
-        $out_after = Acme::Parataxis::get_outstanding_jobs();
+        $out_after = Parataxis::get_outstanding_jobs();
         $_->await for @long;
     };
     ok defined $short_ms, 'the short sleep returned at all';
@@ -51,7 +51,7 @@ subtest 'a whole backlog of short sleeps is covered in one go, not one worker pe
             my $ms = $_;
             fiber { await_sleep($ms) }
         } 1000, 1000;
-        Acme::Parataxis->yield while Acme::Parataxis::get_outstanding_jobs() < 2;
+        Parataxis->yield while Parataxis::get_outstanding_jobs() < 2;
 
         # Submitted back to back with no idle worker anywhere: the pool must grow by the deficit, not trickle.
         my @s = map {
@@ -65,6 +65,6 @@ subtest 'a whole backlog of short sleeps is covered in one go, not one worker pe
     $worst = $_ > $worst ? $_ : $worst for @took;
     cmp_ok $worst, '<', 500, sprintf 'slowest of the 8 took %.0fms (the bug left them queued until a 1000ms sleep ended)', $worst;
 };
-is Acme::Parataxis::get_live_fiber_count(), $BASE, 'every fiber created by these scenarios was reaped';
+is Parataxis::get_live_fiber_count(), $BASE, 'every fiber created by these scenarios was reaped';
 #
 done_testing;

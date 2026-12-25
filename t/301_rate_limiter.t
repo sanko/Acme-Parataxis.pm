@@ -1,15 +1,15 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber yield await_sleep with_timeout dump_fibers];
-use Acme::Parataxis::RateLimiter;
+use Parataxis qw[async fiber yield await_sleep with_timeout dump_fibers];
+use Parataxis::RateLimiter;
 use Test2::V1 -ipP;
 use Time::HiRes qw[time];
 no warnings qw[recursion];    # fibers run on separate heap stacks; Perl's C-stack-depth heuristic misfires there
 $|++;
 #
-sub live_count { Acme::Parataxis::get_live_fiber_count() }
+sub live_count { Parataxis::get_live_fiber_count() }
 my $BASE      = live_count();
-my $FIBER_CAP = Acme::Parataxis::get_max_fibers();    # platforms without MAP_NORESERVE (OpenBSD) clamp this to what fits under RLIMIT_DATA
+my $FIBER_CAP = Parataxis::get_max_fibers();    # platforms without MAP_NORESERVE (OpenBSD) clamp this to what fits under RLIMIT_DATA
 
 # The 3x+1 upper bound on the span below is an upper cadence margin, and like the ticker's it measures the host as
 # much as the limiter: shared CI runners wake timers tens of milliseconds late, which stretches the span with no
@@ -30,7 +30,7 @@ subtest 'thousands of concurrent acquire never exceed rate x wall-time + burst' 
     my $N = $workers * $each;
     my ( $t0, @t );
     async {
-        my $rl = Acme::Parataxis::RateLimiter->new( rate => $rate, burst => $burst );
+        my $rl = Parataxis::RateLimiter->new( rate => $rate, burst => $burst );
         $t0 = time;
         my @fibers = map {
             fiber {
@@ -67,7 +67,7 @@ subtest 'thousands of concurrent acquire never exceed rate x wall-time + burst' 
 subtest 'acquires park when the bucket is empty and resume as tokens refill - no busy-wait' => sub {
     my ( $waited, $row );
     async {
-        my $rl = Acme::Parataxis::RateLimiter->new( rate => 10, burst => 1 );
+        my $rl = Parataxis::RateLimiter->new( rate => 10, burst => 1 );
         $rl->acquire(1);
         is $rl->tokens, 0, 'the single burst token has been spent, so the bucket is empty';
         my $t0 = time;
@@ -91,7 +91,7 @@ subtest 'acquires park when the bucket is empty and resume as tokens refill - no
 subtest 'a deadline interrupts a parked acquire and the waiter unregisters' => sub {
     my ( $err, $parked_waiters, $after_waiters, $later );
     async {
-        my $rl = Acme::Parataxis::RateLimiter->new( rate => 2, burst => 1 );    # one token, then one per 500ms
+        my $rl = Parataxis::RateLimiter->new( rate => 2, burst => 1 );    # one token, then one per 500ms
         $rl->acquire(1);
         my $f = fiber {
             $err = dies {
@@ -110,7 +110,7 @@ subtest 'a deadline interrupts a parked acquire and the waiter unregisters' => s
         $rl->stop;
     };
     is $parked_waiters, 1, 'the acquire really was parked on the empty bucket when the deadline was armed';
-    ok ref($err) && $err->isa('Acme::Parataxis::Error::Timeout'), 'the deadline threw Error::Timeout';
+    ok ref($err) && $err->isa('Parataxis::Error::Timeout'), 'the deadline threw Error::Timeout';
     is $after_waiters, 0, 'the interrupted waiter unregistered itself, so no later refill can wake a fiber that no longer wants a token';
     ok $later, 'the bucket still hands out tokens afterwards';
     is live_count(), $BASE, 'no fiber left behind';
@@ -118,7 +118,7 @@ subtest 'a deadline interrupts a parked acquire and the waiter unregisters' => s
 subtest 'burst-vs-strict-rate: the burst is instant, the sustained rate is exactly rate' => sub {
     my ( $burst_ms, $steady_ms );
     async {
-        my $rl = Acme::Parataxis::RateLimiter->new( rate => 50, burst => 20 );    # 20 instant, then 1 per 20ms
+        my $rl = Parataxis::RateLimiter->new( rate => 50, burst => 20 );    # 20 instant, then 1 per 20ms
         my $t0 = time;
         $rl->acquire(1) for 1 .. 20;
         $burst_ms = ( time - $t0 ) * 1000;
@@ -135,7 +135,7 @@ subtest 'burst-vs-strict-rate: the burst is instant, the sustained rate is exact
 subtest 'stop() lets a parked acquirer through instead of stranding it' => sub {
     my ( $released, $post, $st1, $st2 );
     async {
-        my $rl = Acme::Parataxis::RateLimiter->new( rate => 1, burst => 1 );
+        my $rl = Parataxis::RateLimiter->new( rate => 1, burst => 1 );
         $rl->acquire(1);
         my $f = fiber { $rl->acquire(1); $released = 1 };
         my $n = 0;

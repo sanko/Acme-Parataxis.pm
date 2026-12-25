@@ -1,8 +1,8 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[run spawn fiber yield await_sleep with_timeout nursery async];
-use Acme::Parataxis::CancellationToken;
-use Acme::Parataxis::Nursery;
+use Parataxis qw[run spawn fiber yield await_sleep with_timeout nursery async];
+use Parataxis::CancellationToken;
+use Parataxis::Nursery;
 use Test2::V1 -ipP;
 $|++;
 {
@@ -41,7 +41,7 @@ subtest 'a failing child cancels its siblings and the nursery throws an aggregat
             );
         };
     };
-    ok ref($err) && $err->isa('Acme::Parataxis::Error::Nursery'), 'a Nursery aggregate error was thrown';
+    ok ref($err) && $err->isa('Parataxis::Error::Nursery'), 'a Nursery aggregate error was thrown';
     like "$err", qr/^nursery failure: boom\b/, 'the aggregate stringifies to its primary (natural) failure';
     my $primary = $err->primary;
     like "$primary", qr/^boom\b/, 'the first non-cancelled failure is the primary';
@@ -72,7 +72,7 @@ subtest 'cancellation propagates into nested waits and tokens' => sub {
                 sub ($n) {
                     $n->spawn(
                         sub {
-                            my $tok = Acme::Parataxis::CancellationToken->new;
+                            my $tok = Parataxis::CancellationToken->new;
                             $tok->register;
                             await_sleep(100);
                             $tok_done = 1;
@@ -93,7 +93,7 @@ subtest 'the nursery token is public: cancelling it cancels the children' => sub
         eval {
             nursery(
                 sub ($n) {
-                    is ref( $n->token ), 'Acme::Parataxis::CancellationToken', 'the block sees the nursery token';
+                    is ref( $n->token ), 'Parataxis::CancellationToken', 'the block sees the nursery token';
                     $n->token->cancel;
                     $n->spawn( sub { await_sleep(30); $done = 1 } );
                 }
@@ -134,8 +134,8 @@ subtest 'a nursery inside with_timeout propagates the timeout and drains its chi
             );
         };
     };
-    ok ref($t_err) && $t_err->isa('Acme::Parataxis::Error::Timeout'), 'the enclosing timeout wins over the join';
-    ok !$done,                                                        'the children were cancelled and drained, not left running';
+    ok ref($t_err) && $t_err->isa('Parataxis::Error::Timeout'), 'the enclosing timeout wins over the join';
+    ok !$done,                                                  'the children were cancelled and drained, not left running';
 };
 subtest 'destructors of in-flight children run during cancellation' => sub {
     $DtorProbe::n = 0;
@@ -164,7 +164,7 @@ subtest 'a bare fiber inside the block is not adopted by the nursery' => sub {
     ok $plain, 'the independent fiber completed on its own after the nursery returned';
 };
 subtest 'no orphan fibers on any exit path' => sub {
-    my $base = Acme::Parataxis::get_live_fiber_count();
+    my $base = Parataxis::get_live_fiber_count();
     async {
         eval {
             nursery(
@@ -181,13 +181,13 @@ subtest 'no orphan fibers on any exit path' => sub {
             }
         );
     };
-    is Acme::Parataxis::get_live_fiber_count(), $base, 'success and failure paths both leave zero live fibers';
+    is Parataxis::get_live_fiber_count(), $base, 'success and failure paths both leave zero live fibers';
 };
 subtest 'nursery() and ->spawn croak outside a scheduled fiber' => sub {
     like dies {
         nursery( sub {1} )
     }, qr/scheduled fiber/, 'nursery() croaks at the top level';
-    my $n = Acme::Parataxis::Nursery->new;
+    my $n = Parataxis::Nursery->new;
     like dies {
         $n->spawn( sub {1} )
     }, qr/scheduled fiber/, '->spawn croaks at the top level';

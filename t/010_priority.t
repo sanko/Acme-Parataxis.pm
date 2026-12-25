@@ -1,6 +1,6 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async yield fiber];
+use Parataxis qw[async yield fiber];
 use Test2::V1 -ipP;
 $|++;
 #
@@ -49,7 +49,7 @@ subtest 'Changing priority of a running fiber is allowed' => sub {
     my @log;
     async {
         fiber {
-            my $me = Acme::Parataxis->by_id( Acme::Parataxis::current_fid() );
+            my $me = Parataxis->by_id( Parataxis::current_fid() );
             is $me->priority(-3), -3, 'running fiber reads/writes its own priority';
             push @log, 'start';
         };

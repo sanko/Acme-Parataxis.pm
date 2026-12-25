@@ -1,16 +1,16 @@
 use v5.40;
 use blib;
-use Acme::Parataxis;
+use Parataxis;
 #
-say 'Main thread (TID: ' . Acme::Parataxis->tid . ')';
+say 'Main thread (TID: ' . Parataxis->tid . ')';
 
 # Create a worker parataxis
-my $worker = Acme::Parataxis->new(
+my $worker = Parataxis->new(
     code => sub ($name) {
-        say "---> Worker '$name' started (FID: " . Acme::Parataxis->current_fid . ")";
+        say "---> Worker '$name' started (FID: " . Parataxis->current_fid . ")";
         for my $i ( 1 .. 3 ) {
             say "---> Worker '$name' processing step $i";
-            my $input = Acme::Parataxis->yield( 'Result from step ' . $i );
+            my $input = Parataxis->yield( 'Result from step ' . $i );
             say "---> Worker '$name' received: $input";
         }
         return 'Final success';

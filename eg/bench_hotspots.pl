@@ -1,9 +1,9 @@
 use v5.40;
-use Getopt::Long    qw[GetOptions];
-use Time::HiRes     qw[time];
-use Acme::Parataxis qw[:all];
-use Acme::Parataxis::Semaphore;
-use Acme::Parataxis::Channel;
+use Getopt::Long qw[GetOptions];
+use Time::HiRes  qw[time];
+use Parataxis    qw[:all];
+use Parataxis::Semaphore;
+use Parataxis::Channel;
 #
 GetOptions( 'count=i' => \my $count, 'rounds=i' => \my $rounds, 'compare=s' => \my $compare, 'save=s' => \my $save, 'only=s@' => \my @only ) or
     die "usage: $0 [--count N] [--rounds N] [--compare FILE] [--save FILE] [--only NAME ...]\n";
@@ -58,8 +58,8 @@ my %workloads = (
         );
     },
     semaphore => sub {
-        my $gate = Acme::Parataxis::Semaphore->new( count => 0 );
-        my $done = Acme::Parataxis::Semaphore->new( count => 0 );
+        my $gate = Parataxis::Semaphore->new( count => 0 );
+        my $done = Parataxis::Semaphore->new( count => 0 );
         run(
             sub {
                 for ( 1 .. $count ) {
@@ -73,7 +73,7 @@ my %workloads = (
         );
     },
     channel => sub {
-        my $queue = Acme::Parataxis::Channel->new( capacity => 1 );
+        my $queue = Parataxis::Channel->new( capacity => 1 );
         run(
             sub {
                 fiber {
@@ -104,7 +104,7 @@ my %workloads = (
         run(
             sub {
                 for ( 1 .. $count ) {
-                    my $token  = Acme::Parataxis::CancellationToken->new;
+                    my $token  = Parataxis::CancellationToken->new;
                     my $worker = fiber {
                         $token->register;
                         eval { await_sleep(1000) };
@@ -133,7 +133,7 @@ my %workloads = (
         );
     },
     maybe_yield => sub {
-        Acme::Parataxis::_maybe_yield() for 1 .. ( $count * 400 );
+        Parataxis::_maybe_yield() for 1 .. ( $count * 400 );
     },
     maybe_yield_public => sub {
         maybe_yield() for 1 .. ( $count * 400 );

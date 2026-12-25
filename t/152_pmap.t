@@ -1,8 +1,8 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber yield pmap await_sleep];
-use Acme::Parataxis::Channel;
-use Acme::Parataxis::Future;
+use Parataxis qw[async fiber yield pmap await_sleep];
+use Parataxis::Channel;
+use Parataxis::Future;
 use Test2::V1 -ipP;
 $|++;
 
@@ -14,7 +14,7 @@ $|++;
 subtest 'results come back in input order even when items finish out of order' => sub {
     async {
         my @in    = 1 .. 8;
-        my @gates = map { Acme::Parataxis::Channel->new } @in;
+        my @gates = map { Parataxis::Channel->new } @in;
         fiber {
             for my $i ( reverse @in ) {
                 yield for 1 .. 3;    # release each item's gate one at a time
@@ -36,7 +36,7 @@ subtest 'the concurrency cap is honored' => sub {
     async {
         my $in_flight = 0;
         my $max       = 0;
-        my @gates     = map { Acme::Parataxis::Channel->new } 1 .. 16;
+        my @gates     = map { Parataxis::Channel->new } 1 .. 16;
         fiber {
             for my $i ( reverse 1 .. 16 ) {
                 yield for 1 .. 3;    # release one gate per step, so every worker parks first
@@ -60,7 +60,7 @@ subtest 'the concurrency cap is honored' => sub {
 };
 subtest 'mapper code may await a future and park' => sub {
     async {
-        my %f = map { $_ => Acme::Parataxis::Future->new } qw[a b];
+        my %f = map { $_ => Parataxis::Future->new } qw[a b];
         fiber {
             for my $k ( reverse qw[a b] ) {
                 yield for 1 .. 3;    # resolve one future per step
@@ -73,7 +73,7 @@ subtest 'mapper code may await a future and park' => sub {
 };
 subtest 'mapper code may park on a channel' => sub {
     async {
-        my %chs = map { $_ => Acme::Parataxis::Channel->new } qw[a b];
+        my %chs = map { $_ => Parataxis::Channel->new } qw[a b];
         fiber {
             for my $k ( reverse qw[a b] ) {
                 yield for 1 .. 3;    # seed one channel per step
@@ -131,7 +131,7 @@ subtest 'concurrency must be a positive integer' => sub {
 };
 subtest 'pmap is class-callable and defaults to one fiber per item' => sub {
     async {
-        my @out = Acme::Parataxis->pmap( sub ($x) { $x * 2 }, 1 .. 4 );
+        my @out = Parataxis->pmap( sub ($x) { $x * 2 }, 1 .. 4 );
         is \@out, [ 2, 4, 6, 8 ], 'class-callable with the default concurrency';
     };
 };

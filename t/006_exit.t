@@ -1,6 +1,6 @@
 use v5.40;
 use blib;
-use Acme::Parataxis;
+use Parataxis;
 use Test2::V1 -ipP;
 use File::Temp ();
 $|++;
@@ -50,26 +50,26 @@ sub is_exit_code ( $got, $want, $name, $out, $trusted ) {
     is $got, $want, $name;
 }
 subtest 'exit(0) from a nested fiber' => sub {
-    my ( $rc, $out, $trusted ) = run_exit_code('use Acme::Parataxis qw[async yield fiber]; async { fiber { exit 0 }; yield; }');
+    my ( $rc, $out, $trusted ) = run_exit_code('use Parataxis qw[async yield fiber]; async { fiber { exit 0 }; yield; }');
     is_exit_code $rc, 0, 'nested fiber exit(0) terminates cleanly with status 0', $out, $trusted;
 };
 subtest 'exit(9) from a nested fiber resumed after a sleep' => sub {
     my ( $rc, $out, $trusted )
-        = run_exit_code('use Acme::Parataxis qw[async fiber await_sleep]; async { fiber { await_sleep(10); exit(9); }; fiber { await_sleep(50); } }');
+        = run_exit_code('use Parataxis qw[async fiber await_sleep]; async { fiber { await_sleep(10); exit(9); }; fiber { await_sleep(50); } }');
     is_exit_code $rc, 9, 'nested fiber exit(9) propagates the requested status', $out, $trusted;
 };
 subtest 'exit(7) from the top-level async block' => sub {
-    my ( $rc, $out, $trusted ) = run_exit_code('use Acme::Parataxis qw[async]; async { exit 7; }');
+    my ( $rc, $out, $trusted ) = run_exit_code('use Parataxis qw[async]; async { exit 7; }');
     is_exit_code $rc, 7, 'async top-level exit(7) propagates the requested status', $out, $trusted;
 };
 subtest 'exit(3) after yielding and being resumed' => sub {
-    my ( $rc, $out, $trusted ) = run_exit_code('use Acme::Parataxis qw[async yield fiber]; async { fiber { 1 }; yield; exit 3; }');
+    my ( $rc, $out, $trusted ) = run_exit_code('use Parataxis qw[async yield fiber]; async { fiber { 1 }; yield; exit 3; }');
     is_exit_code $rc, 3, 'exit(3) after a yield/resume cycle propagates the requested status', $out, $trusted;
 };
 subtest 'exit(7) from a fiber resumed after await_sleep while a sibling is parked' => sub {
     my ( $rc, $out, $trusted )
         = run_exit_code(
-        'use Acme::Parataxis qw[async fiber await_sleep]; async { fiber { await_sleep(300); exit(7); }; fiber { while (1) { await_sleep(50); } } }');
+        'use Parataxis qw[async fiber await_sleep]; async { fiber { await_sleep(300); exit(7); }; fiber { while (1) { await_sleep(50); } } }');
     if ( !$trusted && $out !~ /panic/ ) {
         plan skip_all => 'cannot read the child status on this perl (spawn reporting is broken)';
         return;
@@ -78,7 +78,7 @@ subtest 'exit(7) from a fiber resumed after await_sleep while a sibling is parke
     ok $out !~ /panic/i, 'no panic message in the child output';
 };
 subtest 'exit() does not double-free scheduler scopes' => sub {
-    my ( $rc, $out, $trusted ) = run_exit_code('use Acme::Parataxis qw[async yield fiber]; async { fiber { exit 0 }; yield; }');
+    my ( $rc, $out, $trusted ) = run_exit_code('use Parataxis qw[async yield fiber]; async { fiber { exit 0 }; yield; }');
     if ( !$trusted && $out !~ /panic/ ) {
         plan skip_all => 'cannot read the child status on this perl (spawn reporting is broken)';
         return;

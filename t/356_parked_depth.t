@@ -1,8 +1,8 @@
 use v5.40;
 use Test2::V1 -ipP;
 use blib;
-use File::Temp      ();
-use Acme::Parataxis qw[:all];
+use File::Temp ();
+use Parataxis  qw[:all];
 #
 # Cygwin's fork emulation drops the redirected child stdout that this file needs even when the child exits 0, so every
 # case fails with an empty log here. The same assertions run on every real-fork platform; skipping only removes the
@@ -18,7 +18,7 @@ sub run_child ($body) {
     # output (empty logs, "No plan found" everywhere). Passing the path through the environment keeps the harness
     # stream untouched on every platform. Keep the code in a file: Windows' system LIST still goes through cmd.exe,
     # which eats the redirection metacharacters in an inline -e string.
-    my $code = join "\n", 'use v5.40;', 'use blib;', 'use Acme::Parataxis qw[:all];', '$|++;',
+    my $code = join "\n", 'use v5.40;', 'use blib;', 'use Parataxis qw[:all];', '$|++;',
         'BEGIN { open STDOUT, ">", $ENV{PARATAXIS_CHILD_LOG} or die $!; open STDERR, ">&", \*STDOUT or die $!; }', $body, '';
     print {$script} $code;
     close $script;

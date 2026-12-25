@@ -1,11 +1,11 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber await_sleep];
-use Acme::Parataxis::Ticker;
+use Parataxis qw[async fiber await_sleep];
+use Parataxis::Ticker;
 use Test2::V1 -ipP;
 use Time::HiRes 'time';
 $|++;
-sub live_count { Acme::Parataxis::get_live_fiber_count() }
+sub live_count { Parataxis::get_live_fiber_count() }
 
 # Receipt-based cadence margins measure the host as much as the ticker: shared CI runners wake timers tens of
 # milliseconds late, which stretches the mean and span receipts and starves the fired count with no ticker logic
@@ -23,7 +23,7 @@ my $skip_timing = $stress_env || !!$ENV{AUTOMATED_TESTING};
 subtest 'strict cadence under load: 100ms ticks hold their period while do_work takes 30ms' => sub {
     my @arrivals;
     async {
-        my $tick = Acme::Parataxis::Ticker->new( interval => 100 );
+        my $tick = Parataxis::Ticker->new( interval => 100 );
         while ( my $t = $tick->wait_next ) {
             push @arrivals, time;
             last if @arrivals >= 30;
@@ -58,7 +58,7 @@ subtest 'strict cadence under load: 100ms ticks hold their period while do_work 
 subtest 'a slow consumer drops ticks instead of queueing them up' => sub {
     my ( $fired, $dropped, $pending, @got );
     async {
-        my $tick = Acme::Parataxis::Ticker->new( interval => 40 );
+        my $tick = Parataxis::Ticker->new( interval => 40 );
         await_sleep(300);    # nobody is listening: several periods go by
         $fired   = $tick->fired;
         $dropped = $tick->dropped;
@@ -90,7 +90,7 @@ subtest 'stop() releases a parked wait_next and leaves no fiber behind' => sub {
     my $res  = 'UNSET';
     my $elapsed;
     async {
-        my $tick = Acme::Parataxis::Ticker->new( interval => 5000 );
+        my $tick = Parataxis::Ticker->new( interval => 5000 );
         my $f    = fiber { $res = $tick->wait_next };
         await_sleep(30);    # let the consumer park on the 5s period
         my $t0 = time;
@@ -106,7 +106,7 @@ subtest 'stop() is idempotent and wait_next is undef afterwards' => sub {
     my ( $first, $post, $st1, $st2, $pre, $base );
     $base = live_count();
     async {
-        my $tick = Acme::Parataxis::Ticker->new( interval => 30 );
+        my $tick = Parataxis::Ticker->new( interval => 30 );
         $first = $tick->wait_next;
         $st1   = $tick->stop;
         $st2   = $tick->stop;
@@ -119,7 +119,7 @@ subtest 'stop() is idempotent and wait_next is undef afterwards' => sub {
 
     # Stopping before the ticker ever produces a tick must still end wait_next immediately.
     async {
-        my $tick = Acme::Parataxis::Ticker->new( interval => 5000 );
+        my $tick = Parataxis::Ticker->new( interval => 5000 );
         $tick->stop;
         $pre = defined $tick->wait_next ? 'tick' : 'undef';
     };
@@ -127,7 +127,7 @@ subtest 'stop() is idempotent and wait_next is undef afterwards' => sub {
     is live_count(), $base,   'and neither stopped ticker left a fiber running';
 };
 subtest 'a Ticker built outside run() still ticks inside it, and wait_next croaks off-fiber' => sub {
-    my $built = Acme::Parataxis::Ticker->new( interval => 60 );
+    my $built = Parataxis::Ticker->new( interval => 60 );
     like dies { $built->wait_next }, qr/scheduled fiber/, 'wait_next croaks when called outside a scheduled fiber';
     my $got;
     async { $got = $built->wait_next; $built->stop };

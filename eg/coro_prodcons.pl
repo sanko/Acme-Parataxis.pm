@@ -1,10 +1,10 @@
 {
     use v5.40;
     use blib;
-    use Acme::Parataxis qw[async fiber yield];
-    use Acme::Parataxis::Channel;
+    use Parataxis qw[async fiber yield];
+    use Parataxis::Channel;
     #
-    my $chan = Acme::Parataxis::Channel->new( capacity => 4 );
+    my $chan = Parataxis::Channel->new( capacity => 4 );
     async {
         # Producers
         fiber {

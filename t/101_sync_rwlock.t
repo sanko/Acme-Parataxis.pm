@@ -1,11 +1,11 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber yield await_sleep with_timeout];
-use Acme::Parataxis::Sync::RwLock;
+use Parataxis qw[async fiber yield await_sleep with_timeout];
+use Parataxis::Sync::RwLock;
 use Test2::V1 -ipP;
 $|++;
 subtest 'concurrent readers run together, then all release' => sub {
-    my $rw     = Acme::Parataxis::Sync::RwLock->new;
+    my $rw     = Parataxis::Sync::RwLock->new;
     my $inside = 0;
     my $max    = 0;
     async {
@@ -29,7 +29,7 @@ subtest 'concurrent readers run together, then all release' => sub {
     is $max, 3, 'all three readers were inside the section together';
 };
 subtest 'a queued writer blocks new readers until it has run (no writer starvation)' => sub {
-    my $rw = Acme::Parataxis::Sync::RwLock->new;
+    my $rw = Parataxis::Sync::RwLock->new;
     my @log;
     async {
         my $a = fiber { $rw->read_lock; push @log, 'A+'; await_sleep(60); push @log, 'A-'; $rw->read_unlock };
@@ -51,7 +51,7 @@ subtest 'a queued writer blocks new readers until it has run (no writer starvati
     is join( ',', @log ), 'A+,A-,W+,W-,R+,R-', 'the writer ran between the readers and the late reader waited behind it';
 };
 subtest 'readers parked behind a writer are all released together' => sub {
-    my $rw     = Acme::Parataxis::Sync::RwLock->new;
+    my $rw     = Parataxis::Sync::RwLock->new;
     my $inside = 0;
     my $max    = 0;
     async {
@@ -76,7 +76,7 @@ subtest 'readers parked behind a writer are all released together' => sub {
     };
 };
 subtest 'writers are handed the lock over in FIFO order' => sub {
-    my $rw    = Acme::Parataxis::Sync::RwLock->new;
+    my $rw    = Parataxis::Sync::RwLock->new;
     my $order = '';
     async {
         my $a  = fiber { $rw->write_lock; await_sleep(20); $rw->write_unlock };
@@ -93,7 +93,7 @@ subtest 'writers are handed the lock over in FIFO order' => sub {
     };
 };
 subtest 'try_* never parks and never steals a queued turn' => sub {
-    my $rw = Acme::Parataxis::Sync::RwLock->new;
+    my $rw = Parataxis::Sync::RwLock->new;
     async {
         my $holder = fiber { $rw->write_lock; await_sleep(40); $rw->write_unlock };
         ok !$rw->try_write_lock, 'try_write_lock is false while another fiber writes';
@@ -113,7 +113,7 @@ subtest 'try_* never parks and never steals a queued turn' => sub {
         is $rw->readers, 1, 'and the refused attempt left the read hold intact';
         $rw->read_unlock;
         ok $rw->try_write_lock, 'try_write_lock succeeds once the lock is fully free';
-        is $rw->writer, Acme::Parataxis->current_fid, 'and records this fiber as the writer';
+        is $rw->writer, Parataxis->current_fid, 'and records this fiber as the writer';
         like dies { $rw->try_write_lock }, qr/not reentrant/, 'a second try_write_lock croaks';
         $rw->write_unlock;
         ok !defined $rw->writer, 'released cleanly';
@@ -121,7 +121,7 @@ subtest 'try_* never parks and never steals a queued turn' => sub {
     };
 };
 subtest 'write_unlock from a non-owner croaks; the true writer still releases' => sub {
-    my $rw = Acme::Parataxis::Sync::RwLock->new;
+    my $rw = Parataxis::Sync::RwLock->new;
     my ( $foreign, $owner_ok, $usable, $free );
     async {
         like dies { $rw->write_unlock }, qr/not write-held/,     'unlocking an unheld write lock croaks';
@@ -146,7 +146,7 @@ subtest 'write_unlock from a non-owner croaks; the true writer still releases' =
     ok $free, 'and nobody is left holding it';
 };
 subtest 'guards release at scope end, including on an exception' => sub {
-    my $rw = Acme::Parataxis::Sync::RwLock->new;
+    my $rw = Parataxis::Sync::RwLock->new;
     async {
         {
             my $g = $rw->read_guard;
@@ -176,7 +176,7 @@ subtest 'guards release at scope end, including on an exception' => sub {
     };
 };
 subtest 'the read side is reentrant; a read-to-write upgrade croaks' => sub {
-    my $rw = Acme::Parataxis::Sync::RwLock->new;
+    my $rw = Parataxis::Sync::RwLock->new;
     async {
         $rw->read_lock;
         $rw->read_lock;
@@ -204,7 +204,7 @@ subtest 'the read side is reentrant; a read-to-write upgrade croaks' => sub {
     };
 };
 subtest 'an interrupted write_lock unregisters and the lock stays usable' => sub {
-    my $rw  = Acme::Parataxis::Sync::RwLock->new;
+    my $rw  = Parataxis::Sync::RwLock->new;
     my $log = '';
     my $err;
     async {
@@ -220,11 +220,11 @@ subtest 'an interrupted write_lock unregisters and the lock stays usable' => sub
         is $rw->readers, 0, 'no read hold was stranded';
         ok !defined $rw->writer, 'and no writer was left recorded';
     };
-    ok ref($err) && $err->isa('Acme::Parataxis::Error::Timeout'), 'the block timed out instead of deadlocking';
+    ok ref($err) && $err->isa('Parataxis::Error::Timeout'), 'the block timed out instead of deadlocking';
     is $log, 'HN', 'the cancelled writer never got the lock; the next one did';
 };
 subtest 'an interrupted read_lock unregisters and the lock stays usable' => sub {
-    my $rw  = Acme::Parataxis::Sync::RwLock->new;
+    my $rw  = Parataxis::Sync::RwLock->new;
     my $log = '';
     my $err;
     async {
@@ -239,11 +239,11 @@ subtest 'an interrupted read_lock unregisters and the lock stays usable' => sub 
         is $rw->waiters, 0, 'the lock drained';
         is $rw->readers, 0, 'and released every hold';
     };
-    ok ref($err) && $err->isa('Acme::Parataxis::Error::Timeout'), 'the block timed out instead of deadlocking';
+    ok ref($err) && $err->isa('Parataxis::Error::Timeout'), 'the block timed out instead of deadlocking';
     is $log, 'WR', 'the cancelled reader never got in; the next one did';
 };
 subtest 'every operation croaks outside a scheduled fiber' => sub {
-    my $rw = Acme::Parataxis::Sync::RwLock->new;
+    my $rw = Parataxis::Sync::RwLock->new;
     like dies { $rw->read_lock },      qr/scheduled fiber/, 'read_lock croaks';
     like dies { $rw->try_read_lock },  qr/scheduled fiber/, 'try_read_lock croaks';
     like dies { $rw->read_unlock },    qr/scheduled fiber/, 'read_unlock croaks';

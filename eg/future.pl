@@ -1,14 +1,14 @@
 use v5.40;
 use lib 'lib';
 use blib;
-use Acme::Parataxis qw[:all];
-use Acme::Parataxis::Future;
+use Parataxis qw[:all];
+use Parataxis::Future;
 $|++;
 async {
     say 'Main: starting...';
 
     # A future produced by a background fiber...
-    my $fetch = Acme::Parataxis::Future->new;
+    my $fetch = Parataxis::Future->new;
 
     # ...and registered for a side effect when it lands.
     $fetch->on_ready( sub ($f) { say '  on_ready: future resolved with ' . $f->result } );
@@ -33,7 +33,7 @@ async {
     say "Main: consumer result '$res'";
 
     # Futures can also carry failures.
-    my $failing = Acme::Parataxis::Future->new;
+    my $failing = Parataxis::Future->new;
     fiber { await_sleep(50); $failing->set_error('the disk is on fire') };
     my $err = '';
     eval { $failing->await };

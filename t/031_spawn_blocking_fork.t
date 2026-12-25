@@ -21,9 +21,9 @@ BEGIN {
         if $^O eq 'cygwin';
 }
 use blib;
-use Acme::Parataxis qw[run fiber await_sleep with_timeout];
-use Acme::Parataxis::Future;
-use Acme::Parataxis::Blocking qw[spawn_blocking_fork set_max_blocking_forks max_blocking_forks kill_blocking_fork];
+use Parataxis qw[run fiber await_sleep with_timeout];
+use Parataxis::Future;
+use Parataxis::Blocking qw[spawn_blocking_fork set_max_blocking_forks max_blocking_forks kill_blocking_fork];
 
 # Deterministic CPU work: no wall-clock, no sleeping, and a result that depends on the arguments so a crossed payload
 # is visible rather than plausible.
@@ -308,7 +308,7 @@ subtest 'composes with with_timeout, and under an attached driver' => sub {
     subtest Mojo => sub {
         skip_all 2, 'Mojo::IOLoop not installed' unless eval { require Mojo::IOLoop; 1 };
         my ( $driver_rv, $ticked );
-        Acme::Parataxis->attach_loop( Mojo::IOLoop->new );
+        Parataxis->attach_loop( Mojo::IOLoop->new );
         $driver_rv = run(
             sub {
                 my $f = spawn_blocking_fork( sub { burn( 300_000, 'loop' ) } );
@@ -316,7 +316,7 @@ subtest 'composes with with_timeout, and under an attached driver' => sub {
                 return $f->await;
             }
         );
-        Acme::Parataxis->detach_loop;
+        Parataxis->detach_loop;
         like $driver_rv, qr/^loop:\d+:/, 'the result arrived with the harvester riding the loop';
         ok $ticked, 'fibers still cooperated under the driver while the child ran';
     }

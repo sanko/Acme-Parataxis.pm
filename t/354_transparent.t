@@ -5,14 +5,14 @@ use Time::HiRes      qw[time];
 use File::Temp       ();
 use IO::Handle       ();
 use IO::Socket::INET ();
-use Acme::Parataxis  qw[async fiber await_sleep with_timeout];
+use Parataxis        qw[async fiber await_sleep with_timeout];
 
 # Transparent unblocking is opt-in, per-process, compile-time. The overrides affect only code compiled AFTER
 # enable_transparent_unblocking ran, so they are installed here in BEGIN, before the test bodies below are compiled.
 # Everything at the top level (current_fid < 0) must delegate to the raw CORE:: builtins, and every call from inside a
 # scheduled fiber frames on the scheduler's await_sleep/await_read so no OS thread is parked. Nothing is monkey-patched
 # on other threads: a fresh interpreter starts with unmodified builtins.
-BEGIN { Acme::Parataxis->enable_transparent_unblocking }
+BEGIN { Parataxis->enable_transparent_unblocking }
 $|++;
 #
 sub socket_pair {
@@ -35,10 +35,10 @@ sub can_watch {
 }
 #
 subtest 'opt-in install is explicit and reports' => sub {
-    is Acme::Parataxis->enable_transparent_unblocking(),  1, 'installing reports success';
-    is Acme::Parataxis->enable_transparent_unblocking(),  1, 'second install is idempotent, not an error';
-    is Acme::Parataxis->transparent_unblocking(),         1, 'transparent_unblocking() reflects the install';
-    is Acme::Parataxis->current_fid,                     -1, 'top level is outside the scheduler (fid -1)';
+    is Parataxis->enable_transparent_unblocking(),  1, 'installing reports success';
+    is Parataxis->enable_transparent_unblocking(),  1, 'second install is idempotent, not an error';
+    is Parataxis->transparent_unblocking(),         1, 'transparent_unblocking() reflects the install';
+    is Parataxis->current_fid,                     -1, 'top level is outside the scheduler (fid -1)';
 };
 subtest 'top-level sleep keeps raw CORE::sleep semantics' => sub {
     my $t0 = time;
@@ -329,8 +329,8 @@ subtest 'a fiber re-entering a framed read while a sibling is still parked keeps
     is join( q{\0}, @buf ), join( q{\0}, @ebuf ), '...and each kept its own payload, so no parked sibling buffer was emptied';
 };
 subtest 'disable restores the raw globals for freshly compiled code' => sub {
-    is Acme::Parataxis->disable_transparent_unblocking(), 1, 'disabling reports success';
-    is Acme::Parataxis->transparent_unblocking(),         0, 'no longer installed';
+    is Parataxis->disable_transparent_unblocking(), 1, 'disabling reports success';
+    is Parataxis->transparent_unblocking(),         0, 'no longer installed';
     my $first = eval 'package X1; use Time::HiRes qw[time]; my $t0 = time; my $rc = sleep(0.05); [ $rc, (time - $t0) * 1000 ]';
     is ref $first,  'ARRAY',            'freshly compiled sleep(0.05) ran';
     is $first->[0], int( $first->[0] ), '...and returned the truncated-to-integer CORE::sleep result, not the requested duration';
@@ -344,9 +344,9 @@ subtest 'disable restores the raw globals for freshly compiled code' => sub {
     # empty again.
     no strict 'refs';
     ok !( defined *{"CORE::GLOBAL::$_"}{CODE} ), "CORE::GLOBAL::$_ is empty again after disable" for qw[sleep read sysread];
-    is Acme::Parataxis->enable_transparent_unblocking(), 1, 're-enabling works';
+    is Parataxis->enable_transparent_unblocking(), 1, 're-enabling works';
     ok defined *{"CORE::GLOBAL::$_"}{CODE}, "re-enable restores the CORE::GLOBAL::$_ override" for qw[sleep read sysread];
-    is Acme::Parataxis->transparent_unblocking(), 1, 'and is reported installed again';
+    is Parataxis->transparent_unblocking(), 1, 'and is reported installed again';
 };
 #
 done_testing();

@@ -1,10 +1,10 @@
 use v5.40;
 use experimental 'defer';
 use blib;
-use Acme::Parataxis qw[async fiber yield await_sleep with_timeout];
-use Acme::Parataxis::CancellationToken;
-use Acme::Parataxis::Semaphore;
-use Acme::Parataxis::Nursery;
+use Parataxis qw[async fiber yield await_sleep with_timeout];
+use Parataxis::CancellationToken;
+use Parataxis::Semaphore;
+use Parataxis::Nursery;
 use Test2::V1 -ipP;
 no warnings 'experimental::defer';    # Test2::V1 re-enables it
 $|++;
@@ -33,7 +33,7 @@ async {
     };
     subtest 'defer runs when the body dies' => sub {
         my ( @log, $caught );
-        my $sem = Acme::Parataxis::Semaphore->new( count => 0 );
+        my $sem = Parataxis::Semaphore->new( count => 0 );
         my $w   = fiber {
             defer { push @log, 'ran' };
             $sem->down;    # park during construction
@@ -48,8 +48,8 @@ async {
     };
     subtest 'defer runs when a cancellation token interrupts the parked wait' => sub {
         my ( @log, $caught );
-        my $sem = Acme::Parataxis::Semaphore->new( count => 0 );
-        my $tok = Acme::Parataxis::CancellationToken->new;
+        my $sem = Parataxis::Semaphore->new( count => 0 );
+        my $tok = Parataxis::CancellationToken->new;
         my $w   = fiber {
             defer { push @log, 'cancelled' };
             $tok->register;
@@ -63,8 +63,8 @@ async {
         $tok->cancel;
         $caught = dies { $w->await };
         is \@log, ['cancelled'], 'the defer ran on the cancel path';
-        ok $caught,                                                           'the cancelled fiber did not return normally';
-        ok ref($caught) && $caught->isa('Acme::Parataxis::Error::Cancelled'), 'await rethrows Error::Cancelled';
+        ok $caught,                                                     'the cancelled fiber did not return normally';
+        ok ref($caught) && $caught->isa('Parataxis::Error::Cancelled'), 'await rethrows Error::Cancelled';
     };
     subtest 'defer runs when a deadline cuts the parked wait' => sub {
         my @log;
@@ -80,7 +80,7 @@ async {
     };
     subtest 'a defers own death folds into the awaiter error' => sub {
         my ( @log, $caught );
-        my $sem = Acme::Parataxis::Semaphore->new( count => 0 );
+        my $sem = Parataxis::Semaphore->new( count => 0 );
         my $w   = fiber {
             defer { push @log, 'bad'; die "defer-death\n" };
             $sem->down;    # park during construction
@@ -112,7 +112,7 @@ async {
             return;
         }
         ->await;
-        my $n = Acme::Parataxis::Nursery->new;
+        my $n = Parataxis::Nursery->new;
         my $c = $n->spawn(
             sub {
                 defer { push @log, 'nursery' };

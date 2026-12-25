@@ -1,15 +1,15 @@
 use v5.40;
 use blib;
 use Test2::V1 -ipP;
-use Acme::Parataxis qw[
+use Parataxis qw[
     run async fiber yield await await_sleep with_timeout with_cancel nursery pmap
 ];
-use Acme::Parataxis::Actor;
-use Acme::Parataxis::Channel;
-use Acme::Parataxis::Compat;
-use Acme::Parataxis::Local;
-use Acme::Parataxis::RateLimiter;
-use Acme::Parataxis::Sync::WaitGroup;
+use Parataxis::Actor;
+use Parataxis::Channel;
+use Parataxis::Compat;
+use Parataxis::Local;
+use Parataxis::RateLimiter;
+use Parataxis::Sync::WaitGroup;
 subtest 're-entrant spawn of an active sub does not clobber parent pad/CvDEPTH' => sub {
     my $worker;
     $worker = sub ($n) {
@@ -57,14 +57,14 @@ subtest 'pmap feeder does not hang when all workers fail early' => sub {
     like $err, qr/^boom-/, 'pmap propagated worker error without feeder deadlock';
 };
 subtest 'interrupted sleep recall does not spuriously wake a subsequent wait' => sub {
-    my $ch  = Acme::Parataxis::Channel->new( capacity => 1 );
+    my $ch  = Parataxis::Channel->new( capacity => 1 );
     my $res = async {
         my $f = fiber {
             try {
                 with_timeout 10, sub { await_sleep(500) };
             }
             catch ($e) {
-                my ( $got_ch, $val ) = Acme::Parataxis::Channel->select( [ $ch, 'get' ], timeout => 50 );
+                my ( $got_ch, $val ) = Parataxis::Channel->select( [ $ch, 'get' ], timeout => 50 );
                 return defined($got_ch) ? 'spurious' : 'timed_out_cleanly';
             }
         };
@@ -73,14 +73,14 @@ subtest 'interrupted sleep recall does not spuriously wake a subsequent wait' =>
     is $res, 'timed_out_cleanly', 'recalled sleep did not wake subsequent park';
 };
 subtest 'Channel->select with timeout => 0 returns immediately without hanging' => sub {
-    my $ch  = Acme::Parataxis::Channel->new( capacity => 1 );
+    my $ch  = Parataxis::Channel->new( capacity => 1 );
     my $res = async {
-        return [ Acme::Parataxis::Channel->select( [ $ch, 'get' ], timeout => 0 ) ];
+        return [ Parataxis::Channel->select( [ $ch, 'get' ], timeout => 0 ) ];
     };
     is $res, [ undef, undef ], 'select(timeout => 0) returned (undef, undef) immediately';
 };
 subtest 'Channel::put_priority preserves semaphore capacity accounting' => sub {
-    my $ch = Acme::Parataxis::Channel->new( capacity => 1 );
+    my $ch = Parataxis::Channel->new( capacity => 1 );
     my $ok = async {
         $ch->put_priority('prio');
         is $ch->try_put('should_fail'), 0,          'try_put respects capacity while priority item sits in channel';
@@ -92,7 +92,7 @@ subtest 'Channel::put_priority preserves semaphore capacity accounting' => sub {
     ok $ok, 'Channel::put_priority accounting is balanced';
 };
 subtest 'yield(undef) preserves undef payload' => sub {
-    my $f = Acme::Parataxis->new(
+    my $f = Parataxis->new(
         code => sub {
             yield(undef);
             yield( undef, 'second' );
@@ -107,15 +107,15 @@ subtest 'yield(undef) preserves undef payload' => sub {
 };
 subtest 'Actor::swap rejects non-CODE refs and Actor::DESTROY fails queued asks' => sub {
     async {
-        my $a = Acme::Parataxis::Actor->spawn( sub ( $self, $v ) { $v * 2 } );
+        my $a = Parataxis::Actor->spawn( sub ( $self, $v ) { $v * 2 } );
         like dies { $a->swap( { not => 'code' } ) }, qr/requires a CODE ref/, 'swap rejects hashref';
         $a->stop;
     };
     my $fut;
     async {
-        my $started = Acme::Parataxis::Channel->new( capacity => 1 );
-        my $gate    = Acme::Parataxis::Channel->new( capacity => 1 );
-        my $actor   = Acme::Parataxis::Actor->spawn(
+        my $started = Parataxis::Channel->new( capacity => 1 );
+        my $gate    = Parataxis::Channel->new( capacity => 1 );
+        my $actor   = Parataxis::Actor->spawn(
             sub ( $self, $v ) {
                 $started->try_put(1);
                 $gate->get;
@@ -134,7 +134,7 @@ subtest 'Actor::swap rejects non-CODE refs and Actor::DESTROY fails queued asks'
 subtest 'RateLimiter::acquire($n) lets parked waiter pass on stop() and refunds on cancel' => sub {
     my $passed = 0;
     async {
-        my $rl = Acme::Parataxis::RateLimiter->new( rate => 1, burst => 2 );
+        my $rl = Parataxis::RateLimiter->new( rate => 1, burst => 2 );
         $rl->acquire(2);
         my $f = fiber {
             $rl->acquire(3);
@@ -146,7 +146,7 @@ subtest 'RateLimiter::acquire($n) lets parked waiter pass on stop() and refunds 
     };
     is $passed, 1, 'acquire(3) did not wedge on tokens 2..3 after stop()';
     my $tokens_after = async {
-        my $rl = Acme::Parataxis::RateLimiter->new( rate => 0.1, burst => 1 );
+        my $rl = Parataxis::RateLimiter->new( rate => 0.1, burst => 1 );
         try {
             with_timeout 15, sub { $rl->acquire(2) };
         }
@@ -158,24 +158,24 @@ subtest 'RateLimiter::acquire($n) lets parked waiter pass on stop() and refunds 
     is $tokens_after, 1, 'cancelled multi-token acquire refunded partial tokens';
 };
 subtest 'WaitGroup->add negative check does not mutate count on error' => sub {
-    my $wg = Acme::Parataxis::Sync::WaitGroup->new( count => 1 );
+    my $wg = Parataxis::Sync::WaitGroup->new( count => 1 );
     like dies { $wg->add(-5) }, qr/negative/, 'add(-5) croaked';
     is $wg->count, 1, 'WaitGroup count remained unchanged after croak';
 };
 subtest 'Compat::_store pads with NUL when offset exceeds current length' => sub {
     my $buf = 'ab';
-    my $rc  = Acme::Parataxis::Compat::_store( \$buf, 5, 2, 'xy' );
+    my $rc  = Parataxis::Compat::_store( \$buf, 5, 2, 'xy' );
     is $rc,  2,            'returned byte count';
     is $buf, "ab\0\0\0xy", '_store NUL-padded gap up to offset';
 };
 subtest 'Local stash cleaned up on inline-finished fibers' => sub {
-    my $loc    = Acme::Parataxis::Local->new( default => 'd' );
-    my $before = scalar keys %Acme::Parataxis::FIBER_LOCALS;
+    my $loc    = Parataxis::Local->new( default => 'd' );
+    my $before = scalar keys %Parataxis::FIBER_LOCALS;
     async {
         my $f = fiber { $loc->set('val'); return 1 };
         is $f->result, 1, 'inline fiber returned';
     };
-    my $after = scalar keys %Acme::Parataxis::FIBER_LOCALS;
+    my $after = scalar keys %Parataxis::FIBER_LOCALS;
     is $after, $before, 'no leftover FIBER_LOCALS entries after inline fiber exit';
 };
 done_testing;

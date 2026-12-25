@@ -17,12 +17,12 @@ jobs:
           #~ The extracted text already switches on __APPLE__, so each target assembles the same source the builder uses.
           #~ PE/COFF has no hand-written AArch64 switch: _WIN32 uses CreateFiber()/SwitchToFiber() on every architecture.
           {
-            echo '/* Generated from lib/Acme/Parataxis.c by CI; do not edit. */'
+            echo '/* Generated from lib/Parataxis.c by CI; do not edit. */'
             perl -0777 -ne '
               ($block) = /(#if defined\(__APPLE__\)\n#define PARA_ASM_SWITCH.*?)#endif \/\* USE_AARCH64_ASM_CORO \*\//s
-                or die "AArch64 asm block not found in lib/Acme/Parataxis.c\n";
+                or die "AArch64 asm block not found in lib/Parataxis.c\n";
               print $block;
-            ' lib/Acme/Parataxis.c
+            ' lib/Parataxis.c
           } > aarch64-asm-probe.c
           for target in aarch64-linux-gnu arm64-apple-macos11; do
             object="aarch64-asm-probe-${target}.o"
@@ -316,7 +316,7 @@ jobs:
         perl Build.PL
         ./Build
         case "$RAW_NAME" in
-          *shared-libperl*) ldd blib/arch/auto/Acme/Parataxis/libparataxis.so 2>/dev/null | grep -i perl || true ;;
+          *shared-libperl*) ldd blib/arch/auto/Parataxis/libparataxis.so 2>/dev/null | grep -i perl || true ;;
         esac
         ./Build test --v
   macos:
@@ -547,7 +547,7 @@ jobs:
       - termux
     uses: sanko/workflow-testing/.github/workflows/results-summary.yml@main
     with:
-      title: Acme::Parataxis CI Matrix
+      title: Parataxis CI Matrix
   solaris:
     name: Solaris
     uses: sanko/workflow-testing/.github/workflows/run-vm.yml@main

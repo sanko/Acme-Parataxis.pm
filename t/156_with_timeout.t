@@ -1,15 +1,15 @@
 use v5.40;
 use blib;
-use Time::HiRes     qw[time];
-use Acme::Parataxis qw[async fiber yield await_sleep with_timeout];
-use Acme::Parataxis::Semaphore;
-use Acme::Parataxis::Signal;
-use Acme::Parataxis::Future;
-use Acme::Parataxis::CancellationToken;
+use Time::HiRes qw[time];
+use Parataxis   qw[async fiber yield await_sleep with_timeout];
+use Parataxis::Semaphore;
+use Parataxis::Signal;
+use Parataxis::Future;
+use Parataxis::CancellationToken;
 use Test2::V1 -ipP;
 $|++;
-sub sem_block () { my $s = Acme::Parataxis::Semaphore->new( count => 0 );  $s->down }
-sub sig_block () { my $s = Acme::Parataxis::Signal->new( count => false ); $s->wait }
+sub sem_block () { my $s = Parataxis::Semaphore->new( count => 0 );  $s->down }
+sub sig_block () { my $s = Parataxis::Signal->new( count => false ); $s->wait }
 subtest 'an inline block returns immediately, no deadline armed' => sub {
     my $ran = 0;
     my $start;
@@ -37,7 +37,7 @@ subtest 'deadline fires: Error::Timeout is thrown in the caller and the run cont
         };
         $after = 'ran-on';
     };
-    ok ref($caught) && $caught->isa('Acme::Parataxis::Error::Timeout'), '::Timeout thrown by with_timeout';
+    ok ref($caught) && $caught->isa('Parataxis::Error::Timeout'), '::Timeout thrown by with_timeout';
     is $caught->kind,             'timeout',        'kind() is "timeout"';
     is $caught->wait_reason->[0], 'Semaphore down', 'wait_reason names the blocked wait';
     is $after,                    'ran-on',         'the async block continued after catching the timeout';
@@ -77,33 +77,33 @@ subtest 'repeated timeouts after catching one still work' => sub {
             };
         }
     };
-    ok $errors[0] && $errors[0]->isa('Acme::Parataxis::Error::Timeout'), 'first too-short bound timed out';
-    ok !( $errors[1] && ref $errors[1] ),                                'second bound returned cleanly';
-    ok $errors[2] && $errors[2]->isa('Acme::Parataxis::Error::Timeout'), 'third too-short bound timed out again';
+    ok $errors[0] && $errors[0]->isa('Parataxis::Error::Timeout'), 'first too-short bound timed out';
+    ok !( $errors[1] && ref $errors[1] ),                          'second bound returned cleanly';
+    ok $errors[2] && $errors[2]->isa('Parataxis::Error::Timeout'), 'third too-short bound timed out again';
 };
 subtest 'an explicit token cancels the block with Error::Cancelled' => sub {
     my $caught;
     async {
-        my $tok  = Acme::Parataxis::CancellationToken->new;
+        my $tok  = Parataxis::CancellationToken->new;
         my $fire = fiber { await_sleep(10); $tok->cancel; 1 };
         try {
             with_timeout( 2000, $tok, sub { sem_block() } );
         }
         catch ($e) { $caught = $e; }
     };
-    ok ref($caught) && $caught->isa('Acme::Parataxis::Error::Cancelled'), '::Cancelled thrown when the token fires';
+    ok ref($caught) && $caught->isa('Parataxis::Error::Cancelled'), '::Cancelled thrown when the token fires';
 };
 subtest 'a pre-cancelled token fails fast without running the block' => sub {
     my ( $ran, $caught );
     async {
-        my $tok = Acme::Parataxis::CancellationToken->new;
+        my $tok = Parataxis::CancellationToken->new;
         $tok->cancel;
         $caught = dies {
             with_timeout( 2000, $tok, sub { $ran++; 'no' } );
         };
     };
-    ok !$ran,                                                             'block not run';
-    ok ref($caught) && $caught->isa('Acme::Parataxis::Error::Cancelled'), 'fast-fail ::Cancelled';
+    ok !$ran,                                                       'block not run';
+    ok ref($caught) && $caught->isa('Parataxis::Error::Cancelled'), 'fast-fail ::Cancelled';
 };
 subtest 'genuine errors from the block propagate unchanged' => sub {
     my $caught;
@@ -113,7 +113,7 @@ subtest 'genuine errors from the block propagate unchanged' => sub {
         };
     };
     like $caught, qr[real-bug], 'the block die is not mistaken for a timeout';
-    ok !( ref $caught && $caught->isa('Acme::Parataxis::Error::Timeout') ), 'not a ::Timeout';
+    ok !( ref $caught && $caught->isa('Parataxis::Error::Timeout') ), 'not a ::Timeout';
 };
 subtest 'a zero bound means no deadline' => sub {
     my $got = async {
@@ -124,16 +124,16 @@ subtest 'a zero bound means no deadline' => sub {
 subtest 'a timed-out Future await then a working one' => sub {
     my ( $err, $later );
     async {
-        my $f = Acme::Parataxis::Future->new;
+        my $f = Parataxis::Future->new;
         $err = dies {
             with_timeout( 20, sub { $f->await; 'f' } );
         };
-        my $g = Acme::Parataxis::Future->new;
+        my $g = Parataxis::Future->new;
         my $w = fiber { $g->await };
         $g->set_result('now');
         $later = $w->await;
     };
-    ok ref($err) && $err->isa('Acme::Parataxis::Error::Timeout'), 'Future await timed out';
+    ok ref($err) && $err->isa('Parataxis::Error::Timeout'), 'Future await timed out';
     is $later, 'now', 'a new Future await completes normally afterwards';
 };
 subtest 'with_timeout requires a fiber context and a non-negative bound' => sub {

@@ -1,8 +1,8 @@
 use v5.40;
 use blib;
 $|++;
-use Acme::Parataxis qw[:all];
-use Acme::Parataxis::Channel;
+use Parataxis qw[:all];
+use Parataxis::Channel;
 use File::Spec;
 use File::Temp 'tempdir';
 use Time::HiRes qw[time];
@@ -53,7 +53,7 @@ for my $p (@paths) {    # loggers pre-exist: a tail must never race their creati
     close $fh;
 }
 my @TAGS        = qw[conn http err];
-my $out         = Acme::Parataxis::Channel->new( capacity => 1024 );
+my $out         = Parataxis::Channel->new( capacity => 1024 );
 my $writer_done = 0;
 my $start       = time();
 
@@ -160,7 +160,7 @@ run(
         my $elapsed = time() - $start;
         say sprintf "\n%d line(s) streamed through %d tail fiber(s) in %.2fs", $seen, scalar @NAMES, $elapsed;
         say "$shown shown" if defined $MATCH;
-        say "(scheduler: 1 OS thread, ", Acme::Parataxis::get_live_fiber_count(), " live fiber(s) at the end)";
+        say "(scheduler: 1 OS thread, ", Parataxis::get_live_fiber_count(), " live fiber(s) at the end)";
         stop();
     }
 );

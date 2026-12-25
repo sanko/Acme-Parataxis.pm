@@ -2,9 +2,9 @@ use v5.40;
 use experimental qw[declared_refs];
 use blib;
 $|++;
-use Acme::Parataxis qw[:all];
-use Acme::Parataxis::Channel;
-use Acme::Parataxis::Signal;
+use Parataxis qw[:all];
+use Parataxis::Channel;
+use Parataxis::Signal;
 
 # Platform setup: POSIX termios or Win32 kernel32 via Affix FFI
 BEGIN {
@@ -22,7 +22,7 @@ BEGIN {
     }
 }
 #
-# A bubbletea-inspired TUI using Acme::Parataxis fibers.
+# A bubbletea-inspired TUI using Parataxis fibers.
 #
 # Architecture (Elm-like / bubbletea-style):
 #   - input fiber:   reads keyboard -> MsgKey
@@ -44,13 +44,13 @@ my $ORIG_WIN32_IN_MODE;
 
 sub save_termios {
     if ( $^O eq 'MSWin32' ) {
-        my $handle = Acme::Parataxis::win32_get_osfhandle( fileno(STDIN) );
+        my $handle = Parataxis::win32_get_osfhandle( fileno(STDIN) );
         my $buf    = pack( "L", 0 );
         GetConsoleMode( $handle, $buf );
         $ORIG_WIN32_IN_MODE = unpack( "L", $buf );
 
         # Enable VT processing on the output handle so ANSI escapes render.
-        my $out_handle = Acme::Parataxis::win32_get_osfhandle( fileno(STDOUT) );
+        my $out_handle = Parataxis::win32_get_osfhandle( fileno(STDOUT) );
         my $out_buf    = pack( "L", 0 );
         GetConsoleMode( $out_handle, $out_buf );
         my $out_mode = unpack 'L', $out_buf;
@@ -67,7 +67,7 @@ sub save_termios {
 sub enable_raw_mode {
     save_termios() unless defined $ORIG_TERMIOS || defined $ORIG_WIN32_IN_MODE;
     if ( $^O eq 'MSWin32' ) {
-        my $handle              = Acme::Parataxis::win32_get_osfhandle( fileno(STDIN) );
+        my $handle              = Parataxis::win32_get_osfhandle( fileno(STDIN) );
         my $ENABLE_LINE_INPUT   = 0x0002;
         my $ENABLE_ECHO_INPUT   = 0x0004;
         my $ENABLE_PROCESSED_IN = 0x0001;
@@ -105,7 +105,7 @@ sub enable_raw_mode {
 sub disable_raw_mode {
     if ( $^O eq 'MSWin32' ) {
         if ( defined $ORIG_WIN32_IN_MODE ) {
-            my $handle = Acme::Parataxis::win32_get_osfhandle( fileno(STDIN) );
+            my $handle = Parataxis::win32_get_osfhandle( fileno(STDIN) );
             SetConsoleMode( $handle, $ORIG_WIN32_IN_MODE );
             undef $ORIG_WIN32_IN_MODE;
         }
@@ -152,7 +152,7 @@ sub _win32_terminal_size {
     #   WORD  wAttributes      (8:  2 bytes)
     #   SMALL_RECT srWindow   (10: 8 bytes Left,Top,Right,Bottom as SHORTs)
     #   COORD dwMaximumSize    (18: 4 bytes)
-    my $handle = Acme::Parataxis::win32_get_osfhandle( fileno(STDOUT) );
+    my $handle = Parataxis::win32_get_osfhandle( fileno(STDOUT) );
     my $csbi   = "\0" x 22;
     if ( GetConsoleScreenBufferInfo( $handle, $csbi ) ) {
         my ( $wl, $wt, $wr, $wb ) = unpack( 'ssss', substr( $csbi, 10, 8 ) );
@@ -276,9 +276,9 @@ sub input_fiber ( $ch, $quit ) {
         # kernel32 FFI.  WaitForSingleObject would be ideal but would block
         # the whole scheduler thread, so we use a tight await_sleep loop
         # and drain every pending event each cycle.
-        my $handle = Acme::Parataxis::win32_get_osfhandle( fileno(STDIN) );
+        my $handle = Parataxis::win32_get_osfhandle( fileno(STDIN) );
         while ( !$quit->count ) {
-            Acme::Parataxis->await_sleep(10);    # 100 Hz polling
+            Parataxis->await_sleep(10);    # 100 Hz polling
 
             # Check how many events are queued and drain them all.
             my $num_buf = pack( "L", 0 );
@@ -320,7 +320,7 @@ sub input_fiber ( $ch, $quit ) {
         # suspends until data is ready or the timeout fires.
         my $STDIN = \*STDIN;
         while ( !$quit->count ) {
-            my $ready = Acme::Parataxis->await_read( $STDIN, 200 );
+            my $ready = Parataxis->await_read( $STDIN, 200 );
             next unless $ready > 0;
             my $bytes = '';
             my $n     = sysread( $STDIN, $bytes, 32 );
@@ -343,12 +343,12 @@ sub input_fiber ( $ch, $quit ) {
                         }
                     }
                     else {
-                        if ( Acme::Parataxis->await_read( $STDIN, 20 ) == 1 ) {
+                        if ( Parataxis->await_read( $STDIN, 20 ) == 1 ) {
                             my $extra = '';
                             sysread( $STDIN, $extra, 8 );
                             $seq .= $extra;
                             while (1) {
-                                last unless Acme::Parataxis->await_read( $STDIN, 5 ) == 1;
+                                last unless Parataxis->await_read( $STDIN, 5 ) == 1;
                                 my $more = '';
                                 my $n    = sysread( $STDIN, $more, 8 );
                                 last unless $n && $n > 0;
@@ -389,7 +389,7 @@ sub resize_fiber ( $ch, $quit, $init_w, $init_h ) {
     my $prev_h = $init_h;
     if ( $^O eq 'MSWin32' ) {
         while ( !$quit->count ) {
-            Acme::Parataxis->await_sleep(100);    # 10 Hz polling
+            Parataxis->await_sleep(100);    # 10 Hz polling
             my ( $w, $h ) = get_terminal_size();
             if ( $w != $prev_w || $h != $prev_h ) {
                 ( $prev_w, $prev_h ) = ( $w, $h );
@@ -400,7 +400,7 @@ sub resize_fiber ( $ch, $quit, $init_w, $init_h ) {
     else {
         $SIG{WINCH} = sub { $RESIZE_FLAG = 1 };
         while ( !$quit->count ) {
-            Acme::Parataxis->await_sleep(250);    # 4 Hz polling
+            Parataxis->await_sleep(250);    # 4 Hz polling
             if ($RESIZE_FLAG) {
                 $RESIZE_FLAG = 0;
                 my ( $w, $h ) = get_terminal_size();
@@ -417,7 +417,7 @@ sub resize_fiber ( $ch, $quit, $init_w, $init_h ) {
 sub tick_fiber ( $ch, $quit ) {
     my $count = 0;
     while ( !$quit->count ) {
-        Acme::Parataxis->await_sleep(1000);
+        Parataxis->await_sleep(1000);
         $count++;
         $ch->put( MsgTick($count) );
     }
@@ -427,10 +427,10 @@ sub tick_fiber ( $ch, $quit ) {
 async {
     enable_raw_mode();
     hide_cursor();
-    my $messages = Acme::Parataxis::Channel->new( capacity => 64 );
+    my $messages = Parataxis::Channel->new( capacity => 64 );
 
     # Shared quit flag. send() remembers the signal when no one is waiting, and every fiber polls count.
-    my $quit = Acme::Parataxis::Signal->new( count => 0 );
+    my $quit = Parataxis::Signal->new( count => 0 );
 
     # Query initial terminal size
     my ( $init_w, $init_h ) = get_terminal_size();
@@ -471,18 +471,18 @@ async {
         # console handles skip it there.  stdout is always writable for
         # a console anyway.
         my $view = View($model);
-        Acme::Parataxis->await_write( \*STDOUT, 50 ) if $^O ne 'MSWin32';
-        print cls . $view                            if $prev ne $view;     # I shouldn't clear the terminal but... this is just a demo
+        Parataxis->await_write( \*STDOUT, 50 ) if $^O ne 'MSWin32';
+        print cls . $view                      if $prev ne $view;     # I shouldn't clear the terminal but... this is just a demo
         $prev = $view;
     }
 
     # Cleanup: signal all fibers to exit, then restore terminal
-    $quit->send();                                                          # sets $count = true so all fiber loops see it
+    $quit->send();                                                    # sets $count = true so all fiber loops see it
     $messages->shutdown();
     show_cursor();
     clear_screen();
     move_to( 1, 1 );
     disable_raw_mode();
     say 'Goodbye!';
-    Acme::Parataxis::stop();
+    Parataxis::stop();
 };

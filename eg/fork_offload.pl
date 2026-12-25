@@ -2,10 +2,10 @@ use v5.40;
 use blib;
 $|++;
 use Config;
-use Acme::Parataxis           qw[run fiber await_sleep with_timeout];
-use Acme::Parataxis::Blocking qw[spawn_blocking_fork set_max_blocking_forks max_blocking_forks kill_blocking_fork];
-use POSIX                     ();
-use Time::HiRes               qw[time];
+use Parataxis           qw[run fiber await_sleep with_timeout];
+use Parataxis::Blocking qw[spawn_blocking_fork set_max_blocking_forks max_blocking_forks kill_blocking_fork];
+use POSIX               ();
+use Time::HiRes         qw[time];
 
 # CPU offload for a perl that has no threads. spawn_blocking() needs a
 # useithreads build because it clones an interpreter with threads->create; this
@@ -16,7 +16,7 @@ use Time::HiRes               qw[time];
 #
 #   no threads at all  threads, threads::shared and Thread::Queue are never
 #     loaded, so this runs on a perl built without ithreads and leaves the
-#     property that loading Acme::Parataxis acquires no threads association
+#     property that loading Parataxis acquires no threads association
 #     intact.
 #   copy-in / copy-out  the child is a copy of your address space at the fork,
 #     so the closure sees its args and whatever its captured lexicals held

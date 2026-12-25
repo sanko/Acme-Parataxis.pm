@@ -1,6 +1,6 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async yield await fiber];
+use Parataxis qw[async yield await fiber];
 use Test2::V1 -ipP;
 $|++;
 #

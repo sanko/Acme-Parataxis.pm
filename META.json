@@ -3,7 +3,7 @@
    "author" : [
       "Sanko Robinson"
    ],
-   "description" : "Acme::Parataxis is an experimental concurrency platform that merges cooperative user mode fibers with a preemptive native thread pool. It should allow thousands of concurrent 'green threads' to run alongside blocking C-level tasks without stalling the main event loop.",
+   "description" : "Parataxis is an experimental concurrency platform that merges cooperative user mode fibers with a preemptive native thread pool. It should allow thousands of concurrent 'green threads' to run alongside blocking C-level tasks without stalling the main event loop.",
    "dynamic_config" : 1,
    "generated_by" : "App::mii v1.0.0",
    "keywords" : [],
@@ -14,7 +14,7 @@
       "url" : "https://metacpan.org/pod/CPAN::Meta::Spec",
       "version" : 2
    },
-   "name" : "Acme-Parataxis",
+   "name" : "Parataxis",
    "no_index" : {
       "directory" : [],
       "file" : [],
@@ -29,7 +29,7 @@
       },
       "configure" : {
          "requires" : {
-            "Affix" : "v1.4.6",
+            "Affix" : "v1.5.0",
             "Affix::Build" : "0",
             "CPAN::Meta" : "2.150012",
             "Exporter" : "5.57",
@@ -49,7 +49,7 @@
       },
       "runtime" : {
          "requires" : {
-            "Affix" : "v1.4.6",
+            "Affix" : "v1.5.0",
             "File::Basename" : "0",
             "File::Spec" : "0"
          }
@@ -68,164 +68,164 @@
       }
    },
    "provides" : {
-      "Acme::Parataxis" : {
-         "file" : "lib/Acme/Parataxis.pm",
+      "Parataxis" : {
+         "file" : "lib/Parataxis.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Actor" : {
-         "file" : "lib/Acme/Parataxis/Actor.pm",
+      "Parataxis::Actor" : {
+         "file" : "lib/Parataxis/Actor.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Blocking" : {
-         "file" : "lib/Acme/Parataxis/Blocking.pm",
+      "Parataxis::Blocking" : {
+         "file" : "lib/Parataxis/Blocking.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::CancellationToken" : {
-         "file" : "lib/Acme/Parataxis/CancellationToken.pm",
+      "Parataxis::CancellationToken" : {
+         "file" : "lib/Parataxis/CancellationToken.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Channel" : {
-         "file" : "lib/Acme/Parataxis/Channel.pm",
+      "Parataxis::Channel" : {
+         "file" : "lib/Parataxis/Channel.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Compat" : {
-         "file" : "lib/Acme/Parataxis/Compat.pm",
+      "Parataxis::Compat" : {
+         "file" : "lib/Parataxis/Compat.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Driver" : {
-         "file" : "lib/Acme/Parataxis/Driver.pm",
+      "Parataxis::Driver" : {
+         "file" : "lib/Parataxis/Driver.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Driver::IOAsync" : {
-         "file" : "lib/Acme/Parataxis/Driver/IOAsync.pm",
+      "Parataxis::Driver::IOAsync" : {
+         "file" : "lib/Parataxis/Driver/IOAsync.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Driver::Mojo" : {
-         "file" : "lib/Acme/Parataxis/Driver/Mojo.pm",
+      "Parataxis::Driver::Mojo" : {
+         "file" : "lib/Parataxis/Driver/Mojo.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Error" : {
-         "file" : "lib/Acme/Parataxis/Error.pm",
+      "Parataxis::Error" : {
+         "file" : "lib/Parataxis/Error.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Error::Cancelled" : {
-         "file" : "lib/Acme/Parataxis/Error.pm",
+      "Parataxis::Error::Cancelled" : {
+         "file" : "lib/Parataxis/Error.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Error::Nursery" : {
-         "file" : "lib/Acme/Parataxis/Error.pm",
+      "Parataxis::Error::Nursery" : {
+         "file" : "lib/Parataxis/Error.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Error::STM_Retry" : {
-         "file" : "lib/Acme/Parataxis/Error.pm",
+      "Parataxis::Error::STM_Retry" : {
+         "file" : "lib/Parataxis/Error.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Error::Supervisor" : {
-         "file" : "lib/Acme/Parataxis/Error.pm",
+      "Parataxis::Error::Supervisor" : {
+         "file" : "lib/Parataxis/Error.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Error::Timeout" : {
-         "file" : "lib/Acme/Parataxis/Error.pm",
+      "Parataxis::Error::Timeout" : {
+         "file" : "lib/Parataxis/Error.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Future" : {
-         "file" : "lib/Acme/Parataxis/Future.pm",
+      "Parataxis::Future" : {
+         "file" : "lib/Parataxis/Future.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Generator" : {
-         "file" : "lib/Acme/Parataxis/Generator.pm",
+      "Parataxis::Generator" : {
+         "file" : "lib/Parataxis/Generator.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Local" : {
-         "file" : "lib/Acme/Parataxis/Local.pm",
+      "Parataxis::Local" : {
+         "file" : "lib/Parataxis/Local.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Monitor" : {
-         "file" : "lib/Acme/Parataxis/Monitor.pm",
+      "Parataxis::Monitor" : {
+         "file" : "lib/Parataxis/Monitor.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Nursery" : {
-         "file" : "lib/Acme/Parataxis/Nursery.pm",
+      "Parataxis::Nursery" : {
+         "file" : "lib/Parataxis/Nursery.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::RateLimiter" : {
-         "file" : "lib/Acme/Parataxis/RateLimiter.pm",
+      "Parataxis::RateLimiter" : {
+         "file" : "lib/Parataxis/RateLimiter.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Semaphore" : {
-         "file" : "lib/Acme/Parataxis/Semaphore.pm",
+      "Parataxis::Semaphore" : {
+         "file" : "lib/Parataxis/Semaphore.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Semaphore::Guard" : {
-         "file" : "lib/Acme/Parataxis/Semaphore.pm",
+      "Parataxis::Semaphore::Guard" : {
+         "file" : "lib/Parataxis/Semaphore.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Signal" : {
-         "file" : "lib/Acme/Parataxis/Signal.pm",
+      "Parataxis::Signal" : {
+         "file" : "lib/Parataxis/Signal.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Stream" : {
-         "file" : "lib/Acme/Parataxis/Stream.pm",
+      "Parataxis::Stream" : {
+         "file" : "lib/Parataxis/Stream.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Supervisor" : {
-         "file" : "lib/Acme/Parataxis/Supervisor.pm",
+      "Parataxis::Supervisor" : {
+         "file" : "lib/Parataxis/Supervisor.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Sync" : {
-         "file" : "lib/Acme/Parataxis/Sync.pm",
+      "Parataxis::Sync" : {
+         "file" : "lib/Parataxis/Sync.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Sync::Barrier" : {
-         "file" : "lib/Acme/Parataxis/Sync/Barrier.pm",
+      "Parataxis::Sync::Barrier" : {
+         "file" : "lib/Parataxis/Sync/Barrier.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Sync::Mutex" : {
-         "file" : "lib/Acme/Parataxis/Sync/Mutex.pm",
+      "Parataxis::Sync::Mutex" : {
+         "file" : "lib/Parataxis/Sync/Mutex.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Sync::Mutex::Guard" : {
-         "file" : "lib/Acme/Parataxis/Sync/Mutex.pm",
+      "Parataxis::Sync::Mutex::Guard" : {
+         "file" : "lib/Parataxis/Sync/Mutex.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Sync::Once" : {
-         "file" : "lib/Acme/Parataxis/Sync/Once.pm",
+      "Parataxis::Sync::Once" : {
+         "file" : "lib/Parataxis/Sync/Once.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Sync::RwLock" : {
-         "file" : "lib/Acme/Parataxis/Sync/RwLock.pm",
+      "Parataxis::Sync::RwLock" : {
+         "file" : "lib/Parataxis/Sync/RwLock.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Sync::RwLock::Guard" : {
-         "file" : "lib/Acme/Parataxis/Sync/RwLock.pm",
+      "Parataxis::Sync::RwLock::Guard" : {
+         "file" : "lib/Parataxis/Sync/RwLock.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Sync::WaitGroup" : {
-         "file" : "lib/Acme/Parataxis/Sync/WaitGroup.pm",
+      "Parataxis::Sync::WaitGroup" : {
+         "file" : "lib/Parataxis/Sync/WaitGroup.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::TVar" : {
-         "file" : "lib/Acme/Parataxis/TVar.pm",
+      "Parataxis::TVar" : {
+         "file" : "lib/Parataxis/TVar.pm",
          "version" : "v0.1.8"
       },
-      "Acme::Parataxis::Ticker" : {
-         "file" : "lib/Acme/Parataxis/Ticker.pm",
+      "Parataxis::Ticker" : {
+         "file" : "lib/Parataxis/Ticker.pm",
          "version" : "v0.1.8"
       }
    },
    "release_status" : "testing",
    "resources" : {
       "bugtracker" : {
-         "web" : "https://github.com/sanko/Acme-Parataxis.pm/issues"
+         "web" : "https://github.com/sanko/Parataxis.pm/issues"
       },
-      "homepage" : "https://github.com/sanko/Acme-Parataxis.pm",
+      "homepage" : "https://github.com/sanko/Parataxis.pm",
       "license" : [
          "http://www.perlfoundation.org/artistic_license_2_0"
       ],
       "repository" : {
          "type" : "git",
-         "url" : "git://github.com/sanko/Acme-Parataxis.pm.git",
-         "web" : "https://github.com/sanko/Acme-Parataxis.pm"
+         "url" : "git://github.com/sanko/Parataxis.pm.git",
+         "web" : "https://github.com/sanko/Parataxis.pm"
       }
    },
    "version" : "v0.1.8",

@@ -1,7 +1,7 @@
 use v5.40;
 use blib;
 $|++;
-use Acme::Parataxis qw[:all];
+use Parataxis qw[:all];
 
 BEGIN {
     eval {
@@ -91,7 +91,7 @@ sub blob_actor ($b) {
 }
 my $frame     = 0;
 my $presented = 0;
-Acme::Parataxis::run(
+Parataxis::run(
     sub {
         say "parataxis drives $BLOBS actor fibers + one render fiber at ~${TICK}ms ticks";
         say "animate for ~", $FRAMES * $TICK / 1000, "s, or close the window / press Esc to quit early";

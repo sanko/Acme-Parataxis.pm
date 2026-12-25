@@ -4,7 +4,7 @@ use blib;
 use Test2::V1 -ipP;
 use Time::HiRes      qw[time];
 use IO::Socket::INET ();
-use Acme::Parataxis  qw[async fiber await_sleep await_read await_write with_timeout];
+use Parataxis        qw[async fiber await_sleep await_read await_write with_timeout];
 no warnings qw[recursion];
 #
 plan skip_all => 'IO::Async::Loop not installed' unless eval { require IO::Async::Loop; 1 };
@@ -50,7 +50,7 @@ sub socket_pairs ($n) {
 # that guess.
 sub pairs_that_fit ($want) {
     my $n   = $want;
-    my $cap = int( ( Acme::Parataxis::fd_setsize() - 16 ) / 2 );
+    my $cap = int( ( Parataxis::fd_setsize() - 16 ) / 2 );
     $n = $cap if $n > $cap;
     while ( $n > 8 ) {
         my ( $w, $r ) = eval { socket_pairs($n) };
@@ -64,36 +64,36 @@ sub pairs_that_fit ($want) {
             my $fd = fileno($fh) // -1;
             $top = $fd if $fd > $top;
         }
-        my $limit = Acme::Parataxis::fd_setsize();
+        my $limit = Parataxis::fd_setsize();
         return $n if $top < $limit;
         $n -= int( ( $top - $limit + 2 ) / 2 );
     }
     return $n;
 }
 subtest 'attach / detach bookkeeping' => sub {
-    ok !Acme::Parataxis->loop,                                'no driver before any attach';
-    ok !Acme::Parataxis->attach_loop( IO::Async::Loop->new ), 'first attach returns undef';
-    my $drv = Acme::Parataxis->loop;
-    ok ref($drv) && $drv->isa('Acme::Parataxis::Driver'), 'loop() is the wrapped driver';
-    ok $drv->isa('Acme::Parataxis::Driver::IOAsync'),     'it is the IO::Async driver';
-    is Acme::Parataxis->attach_loop( IO::Async::Loop->new ), $drv, 'reattaching returns the previous driver';
+    ok !Parataxis->loop,                                'no driver before any attach';
+    ok !Parataxis->attach_loop( IO::Async::Loop->new ), 'first attach returns undef';
+    my $drv = Parataxis->loop;
+    ok ref($drv) && $drv->isa('Parataxis::Driver'), 'loop() is the wrapped driver';
+    ok $drv->isa('Parataxis::Driver::IOAsync'),     'it is the IO::Async driver';
+    is Parataxis->attach_loop( IO::Async::Loop->new ), $drv, 'reattaching returns the previous driver';
 
     # Reattaching installs a *fresh* driver (there is no singleton to fall back on), so compare detach against the
     # driver that is current right now rather than the $drv stashed before the reattach.
-    my $current = Acme::Parataxis->loop;
-    is Acme::Parataxis->detach_loop(), $current, 'detach_loop returns the current driver';
-    ok !Acme::Parataxis->loop, 'no driver after detach';
-    like dies { Acme::Parataxis->attach_loop('garbage') }, qr[requires an event-loop object], 'attach_loop rejects a non object';
+    my $current = Parataxis->loop;
+    is Parataxis->detach_loop(), $current, 'detach_loop returns the current driver';
+    ok !Parataxis->loop, 'no driver after detach';
+    like dies { Parataxis->attach_loop('garbage') }, qr[requires an event-loop object], 'attach_loop rejects a non object';
     like dies {
-        Acme::Parataxis::run( sub { Acme::Parataxis->attach_loop( IO::Async::Loop->new ) } )
+        Parataxis::run( sub { Parataxis->attach_loop( IO::Async::Loop->new ) } )
     }, qr[cannot run while a run is already active], 'attach inside a run is refused';
 };
 subtest 'a parked driver read wakes when the peer writes' => sub {
     my ( $a, $b ) = socket_pair();
-    Acme::Parataxis->attach_loop( IO::Async::Loop->new );
+    Parataxis->attach_loop( IO::Async::Loop->new );
     my $e;
     my $t0 = time;
-    Acme::Parataxis::run(
+    Parataxis::run(
         sub {
             my $w = fiber { await_sleep(30); syswrite $a, 'ping' };
             $e .= 'ready=' . await_read( $b, 2000 );
@@ -103,26 +103,26 @@ subtest 'a parked driver read wakes when the peer writes' => sub {
         }
     );
     my $ms = ( time - $t0 ) * 1000;
-    Acme::Parataxis->detach_loop;
+    Parataxis->detach_loop;
     is $e, 'ready=1 buf=ping', 'the parked read woke with the written bytes';
     ok $ms >= 15 && $ms < 1500, 'it woke on the write, not on the long deadline (ms)';
 };
 subtest 'a short driver deadline returns -1 without throwing' => sub {
     my ( $a, $b ) = socket_pair();
-    Acme::Parataxis->attach_loop( IO::Async::Loop->new );
+    Parataxis->attach_loop( IO::Async::Loop->new );
     my $got;
     my $t0 = time;
-    Acme::Parataxis::run( sub { $got = await_read( $b, 60 ) } );
+    Parataxis::run( sub { $got = await_read( $b, 60 ) } );
     my $ms = ( time - $t0 ) * 1000;
-    Acme::Parataxis->detach_loop;
+    Parataxis->detach_loop;
     is $got, -1, 'own driver deadline returned -1 (resumed, not thrown)';
     ok $ms >= 40 && $ms < 7200, 'the deadline really waited before firing (ms, IO::Async loop granules are coarse)';
 };
 subtest 'an enclosing with_timeout still interrupts a driver read' => sub {
     my ( $a, $b ) = socket_pair();
-    Acme::Parataxis->attach_loop( IO::Async::Loop->new );
+    Parataxis->attach_loop( IO::Async::Loop->new );
     my ( $err, $after );
-    Acme::Parataxis::run(
+    Parataxis::run(
         sub {
             $err = dies {
                 with_timeout( 30, sub { await_read( $b, 4000 ) } );
@@ -130,8 +130,8 @@ subtest 'an enclosing with_timeout still interrupts a driver read' => sub {
             $after = 'ran-on';
         }
     );
-    Acme::Parataxis->detach_loop;
-    ok ref($err) && $err->isa('Acme::Parataxis::Error::Timeout'), 'enclosing ::Timeout propagated';
+    Parataxis->detach_loop;
+    ok ref($err) && $err->isa('Parataxis::Error::Timeout'), 'enclosing ::Timeout propagated';
     is $err->kind, 'timeout', 'kind is timeout';
     is $after,     'ran-on',  'the fiber continued after catching it';
 };
@@ -141,25 +141,25 @@ subtest 'an enclosing with_timeout still interrupts a driver read' => sub {
 # await_read and await_write all route through it) and run() never submits on its own, so a zero count while a
 # loop is attached means no worker thread was ever asked to provide readiness or a sleep.
 my $submits         = 0;
-my $orig_submit_job = \&Acme::Parataxis::_submit_job;
+my $orig_submit_job = \&Parataxis::_submit_job;
 {
     no warnings 'redefine';
-    *Acme::Parataxis::_submit_job = sub ( $type, $arg, $timeout ) { $submits++; $orig_submit_job->( $type, $arg, $timeout ) };
+    *Parataxis::_submit_job = sub ( $type, $arg, $timeout ) { $submits++; $orig_submit_job->( $type, $arg, $timeout ) };
 }
 my $N = pairs_that_fit(300);
 
 # The cap is only as good as the number behind it, and a broken accessor would shrink this workload quietly rather
 # than fail: 0 gives a negative cap, pairs_that_fit's halving loop never runs on a negative, and $N would just come
 # back small with every assertion below still green. Ask for the number directly so that shows up as a failure.
-ok Acme::Parataxis::fd_setsize() >= 64, 'the platform reports a usable FD_SETSIZE (' . Acme::Parataxis::fd_setsize() . ')';
-ok $N >= 8,                             "the high-volume workload kept a workable $N pairs";
+ok Parataxis::fd_setsize() >= 64, 'the platform reports a usable FD_SETSIZE (' . Parataxis::fd_setsize() . ')';
+ok $N >= 8,                       "the high-volume workload kept a workable $N pairs";
 subtest "high-volume: $N concurrent await_read wake on loopback" => sub {
     my ( $writers, $waiters ) = socket_pairs($N);
-    Acme::Parataxis->attach_loop( IO::Async::Loop->new );
+    Parataxis->attach_loop( IO::Async::Loop->new );
     $submits = 0;
     my @got;
     my $t0 = time;
-    Acme::Parataxis::run(
+    Parataxis::run(
         sub {
             # Park every fiber on its own descriptor first; the writer only fires once all $N watches are armed, so
             # this exercises N descriptors parked at once rather than N reads that were ready from the start.
@@ -174,7 +174,7 @@ subtest "high-volume: $N concurrent await_read wake on loopback" => sub {
     );
     my $ms              = ( time - $t0 ) * 1000;
     my $attached_submit = $submits;
-    Acme::Parataxis->detach_loop;
+    Parataxis->detach_loop;
     my $woke = grep { defined $_ && $_ == 1 } @got;
     is $woke,            $N, "all $N parked reads woke with their byte";
     is $attached_submit, 0,  "no worker-pool job was submitted for any of the $N reads";
@@ -187,7 +187,7 @@ subtest 'the pool-submission counter is live, not vacuous' => sub {
     my ( $writers, $waiters ) = socket_pairs(1);
     $submits = 0;
     my $got;
-    Acme::Parataxis::run(
+    Parataxis::run(
         sub {
             my $f = fiber { await_sleep(30); syswrite $writers->[0], 'ping' };
             $got = await_read( $waiters->[0], 2000 );
@@ -199,7 +199,7 @@ subtest 'the pool-submission counter is live, not vacuous' => sub {
     cmp_ok $pool_submit, '>=', 2, "the pool path submitted for both the read and the sleep ($pool_submit)";
     {
         no warnings 'redefine';
-        *Acme::Parataxis::_submit_job = $orig_submit_job;
+        *Parataxis::_submit_job = $orig_submit_job;
     }
 };
 #

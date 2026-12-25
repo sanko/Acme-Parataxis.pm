@@ -2,9 +2,9 @@ use v5.40;
 use experimental qw[class];
 use blib;
 use Test2::V1 -ipP;
-use Acme::Parataxis::Driver;
-use Acme::Parataxis::Driver::Mojo;
-use Acme::Parataxis::Driver::IOAsync;
+use Parataxis::Driver;
+use Parataxis::Driver::Mojo;
+use Parataxis::Driver::IOAsync;
 #
 # The drivers key their watch tables by descriptor number, and a number is not an identity: the OS recycles it the
 # instant a handle is closed. A handle that is watched and then closed without unwatching leaves its slot behind, and
@@ -98,7 +98,7 @@ sub exercise ( $name, $build, $reusable ) {
     #  Mojo reactor directly because that is where the mask lives; the bit is only read, never set.
     if ( $name eq 'Mojo' ) {
         my $loop = Mojo::IOLoop->new;
-        my $drv2 = Acme::Parataxis::Driver::Mojo->new( loop => $loop );
+        my $drv2 = Parataxis::Driver::Mojo->new( loop => $loop );
         pipe( my $w_r, my $w_w ) or die "pipe: $!";
         my $wfd = fileno($w_w);
         $drv2->watch_write( $w_w, sub { } );
@@ -134,11 +134,11 @@ sub exercise ( $name, $build, $reusable ) {
 }
 subtest 'Driver::Mojo' => sub {
     skip_all 1, 'Mojo::IOLoop not installed' unless eval { require Mojo::IOLoop; 1 };
-    exercise( 'Mojo', sub { Acme::Parataxis::Driver::Mojo->new( loop => Mojo::IOLoop->new ) }, 1 );
+    exercise( 'Mojo', sub { Parataxis::Driver::Mojo->new( loop => Mojo::IOLoop->new ) }, 1 );
 };
 subtest 'Driver::IOAsync' => sub {
     skip_all 1, 'IO::Async::Loop not installed' unless eval { require IO::Async::Loop; 1 };
-    exercise( 'IOAsync', sub { Acme::Parataxis::Driver::IOAsync->new( loop => IO::Async::Loop->new ) }, 0 );
+    exercise( 'IOAsync', sub { Parataxis::Driver::IOAsync->new( loop => IO::Async::Loop->new ) }, 0 );
 };
 #
 done_testing;
