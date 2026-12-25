@@ -1849,10 +1849,24 @@ static void para_pad_frames_release(pTHX_ para_fiber_t * c) {
     for (I32 i = 0; i < c->pad_frame_count; i++) {
         para_pad_frame_t * f = &c->pad_frames[i];
         PADLIST * pl = f->padlist;
-        if (pl && f->depth > 0 && f->depth <= PadlistMAX(pl)) {
-            PAD * layer = PadlistARRAY(pl)[f->depth];
-            if (layer) {
-                for (I32 j = 0; j <= (I32)PadMAX(layer); j++) {
+        if (pl && f->depth > 0) {
+            I32 max_d = f->depth <= (I32)PadlistMAX(pl) ? f->depth : (I32)PadlistMAX(pl);
+            for (I32 d = 1; d <= max_d; d++) {
+                PAD * layer = PadlistARRAY(pl)[d];
+                if (!layer || !PadARRAY(layer))
+                    continue;
+                I32 pmax = (I32)PadMAX(layer);
+                if (pmax >= 0) {
+                    /* Reset @_ (slot 0) to the canonical empty REIFY-only state pp_entersub asserts on. */
+                    SV * args = PadARRAY(layer)[0];
+                    if (args && SvTYPE(args) == SVt_PVAV) {
+                        if (AvREAL(args))
+                            av_clear((AV *)args);
+                        AvFILLp((AV *)args) = -1;
+                        AvREIFY_only((AV *)args);
+                    }
+                }
+                for (I32 j = 1; j <= pmax; j++) {
                     SV * sv = PadARRAY(layer)[j];
                     if (sv && SvTYPE(sv) == SVt_PVAV && SvPADMY(sv) && SvREFCNT(sv) == 1)
                         av_clear((AV *)sv);
