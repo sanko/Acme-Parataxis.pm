@@ -96,5 +96,18 @@ create_node(
 );
 
 # Copy only the shared library into blib/arch/auto/Parataxis/ (never copy_executable, which rewrites shebangs; and never link MSVC .exp/.lib directly into blib/).
-copy_file( $built_lib, $dest_lib );
+create_node(
+    target       => $dest_lib,
+    type         => 'file',
+    dependencies => [ $arch_dir, $built_lib ],
+    actions      => [
+        ExtUtils::Builder::Action::Command->new(
+            command => [
+                $^X, '-MFile::Copy=copy', '-e',
+                'copy($ARGV[0], $ARGV[1]) or die "copy failed: $!\n"; chmod 0755, $ARGV[1] or die "chmod failed: $!\n";',
+                $built_lib, $dest_lib
+            ]
+        )
+    ]
+);
 create_phony( 'code', $dest_lib );
