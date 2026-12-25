@@ -1,7 +1,8 @@
 use v5.40;
 no warnings qw[experimental::class recursion];
 use feature 'class';
-class Parataxis::Semaphore v0.1.8 {
+#
+class Parataxis::Semaphore v0.2.0 {
     use Parataxis;
     use Carp qw[croak];
     field $count : reader : param //= 1;
@@ -72,7 +73,8 @@ class Parataxis::Semaphore v0.1.8 {
 # Util. A classic package, not feature::class: a perlclass 'method DESTROY' on a second class
 # block in the same file crashes perl_clone on some perls (threads->create => access violation
 # in Perl_newPADNAMEouter), and keep()/sync primitives must remain loadable pre-thread-create.
-package Parataxis::Semaphore::Guard v0.1.8 {
+package    #
+    Parataxis::Semaphore::Guard v0.2.0 {
 
     sub new ( $class, %args ) {
         return bless { semaphore => $args{semaphore} }, $class;
@@ -83,6 +85,6 @@ package Parataxis::Semaphore::Guard v0.1.8 {
         return if ${^GLOBAL_PHASE} eq 'DESTRUCT';
         $self->{semaphore}->up;
     }
-};
+    };
 #
 1;

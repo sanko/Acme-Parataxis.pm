@@ -1,7 +1,8 @@
 use v5.40;
 no warnings 'experimental::class', 'recursion';
 use feature 'class';
-class Parataxis::Sync::Mutex v0.1.8 : isa(Parataxis::Sync) {
+#
+class Parataxis::Sync::Mutex v0.2.0 : isa(Parataxis::Sync) {
     use Parataxis;
     use Carp qw[croak];
     field $owner : reader;    # fiber id holding the lock; undef when free
@@ -80,7 +81,8 @@ class Parataxis::Sync::Mutex v0.1.8 : isa(Parataxis::Sync) {
 # violation behind threads->create on some 5.42.x builds (Parataxis::Blocking's spawn_blocking), so guard classes
 # are kept as classic blessed packages. Note: the Sync::* namespaces themselves still hit a separate, name-dependent
 # clone crash on affected perls regardless of this - see Parataxis::Blocking's pod warning.
-package Parataxis::Sync::Mutex::Guard v0.1.8 {
+package    #
+    Parataxis::Sync::Mutex::Guard v0.2.0 {
 
     sub new ( $class, %args ) {
         return bless { mutex => $args{mutex} }, $class;

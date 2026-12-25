@@ -1,7 +1,7 @@
 use v5.40;
 no warnings qw[experimental::class recursion];
 use feature 'class';
-class Parataxis::Sync::Barrier v0.1.8 : isa(Parataxis::Sync) {
+class Parataxis::Sync::Barrier v0.2.0 : isa(Parataxis::Sync) {
     use Parataxis;
     use Carp qw[croak];
     field $parties : reader : param;    # fibers required per phase

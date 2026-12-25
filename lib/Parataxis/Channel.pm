@@ -2,7 +2,7 @@ use v5.40;
 use feature 'class';
 no warnings 'experimental::class', 'experimental::try', 'recursion';
 #
-class Parataxis::Channel v0.1.8 {
+class Parataxis::Channel v0.2.0 {
     use Parataxis qw[fiber await_sleep];
     use Parataxis::CancellationToken;
     use Parataxis::Semaphore;

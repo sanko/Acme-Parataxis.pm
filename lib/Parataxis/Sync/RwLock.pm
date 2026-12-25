@@ -1,7 +1,8 @@
 use v5.40;
 no warnings qw[experimental::class recursion];
 use feature 'class';
-class Parataxis::Sync::RwLock v0.1.8 : isa(Parataxis::Sync) {
+#
+class Parataxis::Sync::RwLock v0.2.0 : isa(Parataxis::Sync) {
     use Parataxis;
     use Carp qw[croak];
     field $writer : reader;           # fiber id holding the exclusive write lock; undef when no writer holds it
@@ -205,7 +206,8 @@ class Parataxis::Sync::RwLock v0.1.8 : isa(Parataxis::Sync) {
 # violation behind threads->create on some 5.42.x builds (Parataxis::Blocking's spawn_blocking), so guard classes
 # are kept as classic blessed packages. Note: the Sync::* namespaces themselves still hit a separate, name-dependent
 # clone crash on affected perls regardless of this - see Parataxis::Blocking's pod warning.
-package Parataxis::Sync::RwLock::Guard v0.1.8 {
+package    #
+    Parataxis::Sync::RwLock::Guard v0.2.0 {
 
     sub new ( $class, %args ) {
         return bless { lock => $args{lock}, mode => $args{mode} }, $class;

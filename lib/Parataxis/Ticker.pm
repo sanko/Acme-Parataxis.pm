@@ -2,7 +2,7 @@ use v5.40;
 no warnings qw[experimental::class recursion];
 use feature 'class';
 #
-class Parataxis::Ticker v0.1.8 {
+class Parataxis::Ticker v0.2.0 {
     use Carp qw[croak];
     use Time::HiRes qw[time];
     use Parataxis   qw[await_sleep];

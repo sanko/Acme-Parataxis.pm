@@ -14,7 +14,7 @@ use feature 'class';
 my $TXN_KEY = 'Parataxis::TVar:txn';
 my %RETRY_REGS;    # fid => dereg: removes the fiber from every TVar's waiters list
 #
-class Parataxis::TVar v0.1.8 {
+class Parataxis::TVar v0.2.0 {
     use Parataxis;
     use Parataxis::Error;             # for the internal STM_Retry control-flow exception
     use Parataxis::Sync::Mutex;       # the global commit lock

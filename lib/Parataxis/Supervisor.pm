@@ -9,7 +9,7 @@ use feature 'class';
 # deliberately out of scope" guardrail, and it is pure Perl on top of the existing park/wake
 # machinery: one supervision fiber owns the tree and learns a child died through that child's own
 # teardown (an actor's on_death hook, or a wrapper fiber around a nested supervisor's run).
-class Parataxis::Supervisor v0.1.8 {
+class Parataxis::Supervisor v0.2.0 {
     use Parataxis qw[fiber];
     use Parataxis::Channel;
     use Parataxis::Error;

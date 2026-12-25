@@ -4,7 +4,7 @@ use feature 'class';
 use Parataxis;
 
 # Stackful lazy iterator backed by a private coroutine.
-class Parataxis::Generator v0.1.8 {
+class Parataxis::Generator v0.2.0 {
     use Carp qw[croak];
     our $RESERVED;
     our $DRAIN = \do { my $x = 1 };    # an opaque scalar ref, so no user yield/die value can collide with the marker
