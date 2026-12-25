@@ -5,23 +5,12 @@ author:
 build_requires:
   Test2::V1: '0'
 configure_requires:
-  Affix: v1.5.0
-  Affix::Build: '0'
-  CPAN::Meta: '2.150012'
-  Exporter: '5.57'
-  ExtUtils::Helpers: '0.028'
-  ExtUtils::Install: '0'
-  ExtUtils::InstallPaths: '0.002'
-  File::Basename: '0'
-  File::Find: '0'
-  File::Path: '0'
+  Dist::Build: '0.028'
+  ExtUtils::Builder::Action::Command: '0'
+  ExtUtils::Builder::Util: '0'
   File::Spec::Functions: '0'
-  Getopt::Long: '2.36'
-  JSON::PP: '2'
-  Path::Tiny: '0'
-  Test2::V1: '0'
   perl: v5.40.0
-dynamic_config: 1
+dynamic_config: 0
 generated_by: 'App::mii v1.0.0, CPAN::Meta::Converter version 2.150015'
 keywords: []
 license: artistic_2
@@ -37,112 +26,88 @@ no_index:
 provides:
   Parataxis:
     file: lib/Parataxis.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Actor:
     file: lib/Parataxis/Actor.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Blocking:
     file: lib/Parataxis/Blocking.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::CancellationToken:
     file: lib/Parataxis/CancellationToken.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Channel:
     file: lib/Parataxis/Channel.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Compat:
     file: lib/Parataxis/Compat.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Driver:
     file: lib/Parataxis/Driver.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Driver::IOAsync:
     file: lib/Parataxis/Driver/IOAsync.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Driver::Mojo:
     file: lib/Parataxis/Driver/Mojo.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Error:
     file: lib/Parataxis/Error.pm
-    version: v0.1.8
-  Parataxis::Error::Cancelled:
-    file: lib/Parataxis/Error.pm
-    version: v0.1.8
-  Parataxis::Error::Nursery:
-    file: lib/Parataxis/Error.pm
-    version: v0.1.8
-  Parataxis::Error::STM_Retry:
-    file: lib/Parataxis/Error.pm
-    version: v0.1.8
-  Parataxis::Error::Supervisor:
-    file: lib/Parataxis/Error.pm
-    version: v0.1.8
-  Parataxis::Error::Timeout:
-    file: lib/Parataxis/Error.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Future:
     file: lib/Parataxis/Future.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Generator:
     file: lib/Parataxis/Generator.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Local:
     file: lib/Parataxis/Local.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Monitor:
     file: lib/Parataxis/Monitor.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Nursery:
     file: lib/Parataxis/Nursery.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::RateLimiter:
     file: lib/Parataxis/RateLimiter.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Semaphore:
     file: lib/Parataxis/Semaphore.pm
-    version: v0.1.8
-  Parataxis::Semaphore::Guard:
-    file: lib/Parataxis/Semaphore.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Signal:
     file: lib/Parataxis/Signal.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Stream:
     file: lib/Parataxis/Stream.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Supervisor:
     file: lib/Parataxis/Supervisor.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Sync:
     file: lib/Parataxis/Sync.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Sync::Barrier:
     file: lib/Parataxis/Sync/Barrier.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Sync::Mutex:
     file: lib/Parataxis/Sync/Mutex.pm
-    version: v0.1.8
-  Parataxis::Sync::Mutex::Guard:
-    file: lib/Parataxis/Sync/Mutex.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Sync::Once:
     file: lib/Parataxis/Sync/Once.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Sync::RwLock:
     file: lib/Parataxis/Sync/RwLock.pm
-    version: v0.1.8
-  Parataxis::Sync::RwLock::Guard:
-    file: lib/Parataxis/Sync/RwLock.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Sync::WaitGroup:
     file: lib/Parataxis/Sync/WaitGroup.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::TVar:
     file: lib/Parataxis/TVar.pm
-    version: v0.1.8
+    version: v0.2.0
   Parataxis::Ticker:
     file: lib/Parataxis/Ticker.pm
-    version: v0.1.8
+    version: v0.2.0
 requires:
   Affix: v1.5.0
   File::Basename: '0'
@@ -152,7 +117,7 @@ resources:
   homepage: https://github.com/sanko/Parataxis.pm
   license: http://www.perlfoundation.org/artistic_license_2_0
   repository: git://github.com/sanko/Parataxis.pm.git
-version: v0.1.8
+version: v0.2.0
 x_ignore:
   - .tidyallrc
   - .gitignore

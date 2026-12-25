@@ -1,7 +1,7 @@
 use v5.40;
 no warnings qw[experimental::class recursion];
 use feature 'class';
-class Parataxis::Sync v0.1.8 {
+class Parataxis::Sync v0.2.0 {
     use Parataxis;
     use Carp qw[croak];
 

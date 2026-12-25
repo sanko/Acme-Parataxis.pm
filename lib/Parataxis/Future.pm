@@ -1,7 +1,7 @@
 use v5.40;
 no warnings qw[experimental::class recursion];
 use feature 'class';
-class Parataxis::Future v0.1.8 {
+class Parataxis::Future v0.2.0 {
     use Carp qw[croak];
     field $is_ready : reader = 0;
     field $result;

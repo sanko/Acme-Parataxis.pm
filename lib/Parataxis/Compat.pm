@@ -1,6 +1,6 @@
 use v5.40;
 
-package Parataxis::Compat v0.1.8 {
+package Parataxis::Compat v0.2.0 {
     use Errno       qw[EAGAIN EWOULDBLOCK];
     use IO::Handle  ();                       # loaded only: the overrides call IO::Handle::blocking() fully qualified
     use Carp        qw[croak];

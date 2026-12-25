@@ -1,7 +1,7 @@
 use v5.40;
 no warnings qw[experimental::class recursion];
 use feature 'class';
-class Parataxis::Driver::Mojo v0.1.8 : isa(Parataxis::Driver) {
+class Parataxis::Driver::Mojo v0.2.0 : isa(Parataxis::Driver) {
     use Carp qw[croak];
     use builtin qw[blessed];
 

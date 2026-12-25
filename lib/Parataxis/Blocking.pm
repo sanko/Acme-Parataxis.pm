@@ -1,6 +1,6 @@
 use v5.40;
 
-package Parataxis::Blocking v0.1.8 {
+package Parataxis::Blocking v0.2.0 {
     use Config;
     use Exporter  qw[import];
     use Carp      qw[croak];

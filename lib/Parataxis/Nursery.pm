@@ -8,7 +8,7 @@ use feature 'class';
 # runs the block in the calling fiber (the parent), joins every child, and rethrows the
 # first failure as an Parataxis::Error::Nursery whose ->failures lists every child
 # error (Principle 4: a plain aggregate error, no Java ExceptionGroup).
-class Parataxis::Nursery v0.1.8 {
+class Parataxis::Nursery v0.2.0 {
     use Parataxis;
     use Parataxis::CancellationToken;
     use Carp qw[croak];

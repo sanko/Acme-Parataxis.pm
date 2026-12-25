@@ -2,7 +2,7 @@ use v5.40;
 no warnings 'experimental::class', 'recursion';
 use feature 'class';
 #
-class Parataxis::CancellationToken v0.1.8 {
+class Parataxis::CancellationToken v0.2.0 {
     use Parataxis;
     use Carp        qw[croak];
     use Time::HiRes qw[time];

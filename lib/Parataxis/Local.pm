@@ -9,7 +9,7 @@ use feature 'class';
 #
 # Keys are a monotonic process-wide id, never a refaddr: a recycled memory address must not
 # alias a newer Local's slot.
-class Parataxis::Local v0.1.8 {
+class Parataxis::Local v0.2.0 {
     use Parataxis;
     use Carp qw[croak];
     my $NEXT_ID = 0;
