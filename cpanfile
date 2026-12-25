@@ -1,8 +1,8 @@
-requires 'Affix', 'v1.4.3';
+requires 'Affix', 'v1.5.0';
 requires 'File::Basename';
 requires 'File::Spec';
 on configure => sub {
-    requires 'Affix', 'v1.4.3';
+    requires 'Affix', 'v1.5.0';
     requires 'Affix::Build';
     requires 'CPAN::Meta',        '2.150012';
     requires 'Exporter',          '5.57';

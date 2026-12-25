@@ -1,10 +1,10 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber await yield await_sleep on_wake];
-use Acme::Parataxis::Semaphore;
-use Acme::Parataxis::Signal;
-use Acme::Parataxis::Future;
-use Acme::Parataxis::Channel;
+use Parataxis qw[async fiber await yield await_sleep on_wake];
+use Parataxis::Semaphore;
+use Parataxis::Signal;
+use Parataxis::Future;
+use Parataxis::Channel;
 use Test2::V1 -ipP;
 $|++;
 #
@@ -31,7 +31,7 @@ subtest 'await_sleep records reason and caller location' => sub {
     };
 };
 subtest 'semaphore down records reason and caller location' => sub {
-    my $sem = Acme::Parataxis::Semaphore->new( count => 0 );
+    my $sem = Parataxis::Semaphore->new( count => 0 );
     my ( $r, $line );
     async {
         my $f = fiber {
@@ -48,7 +48,7 @@ subtest 'semaphore down records reason and caller location' => sub {
     };
 };
 subtest 'signal wait records reason and caller location' => sub {
-    my $sig = Acme::Parataxis::Signal->new( count => false );
+    my $sig = Parataxis::Signal->new( count => false );
     my ( $r, $line );
     async {
         my $f = fiber {
@@ -64,7 +64,7 @@ subtest 'signal wait records reason and caller location' => sub {
     };
 };
 subtest 'future await records reason and caller location' => sub {
-    my $fut = Acme::Parataxis::Future->new;
+    my $fut = Parataxis::Future->new;
     my ( $r, $line, $v );
     async {
         my $f = fiber {
@@ -96,7 +96,7 @@ subtest 'fiber await records reason and caller location' => sub {
     };
 };
 subtest 'channel get/put record distinct reasons' => sub {
-    my $ch = Acme::Parataxis::Channel->new( capacity => 1 );
+    my $ch = Parataxis::Channel->new( capacity => 1 );
     my ( $rg, $lg );
     async {
         my $g = fiber {
@@ -142,12 +142,12 @@ subtest 'fiber wait (busy spin for a child) records a reason' => sub {
     };
 };
 subtest 'on_wake fires in order, before the fiber resumes' => sub {
-    my $sem = Acme::Parataxis::Semaphore->new( count => 0 );
+    my $sem = Parataxis::Semaphore->new( count => 0 );
     my @order;
     async {
         my $f = fiber {
             on_wake( sub ($fiber) { push @order, 'hook1' } );
-            Acme::Parataxis->on_wake( sub ($fiber) { push @order, 'hook2' } );
+            Parataxis->on_wake( sub ($fiber) { push @order, 'hook2' } );
             $sem->down;
             push @order, 'body';
         };
@@ -159,7 +159,7 @@ subtest 'on_wake fires in order, before the fiber resumes' => sub {
     };
 };
 subtest 'on_wake fires once per registration' => sub {
-    my $sem = Acme::Parataxis::Semaphore->new( count => 0 );
+    my $sem = Parataxis::Semaphore->new( count => 0 );
     my $n   = 0;
     async {
         my $f = fiber {

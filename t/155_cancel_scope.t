@@ -1,9 +1,9 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber yield await_sleep with_timeout with_cancel];
-use Acme::Parataxis::Semaphore;
-use Acme::Parataxis::Channel;
-use Acme::Parataxis::CancellationToken;
+use Parataxis qw[async fiber yield await_sleep with_timeout with_cancel];
+use Parataxis::Semaphore;
+use Parataxis::Channel;
+use Parataxis::CancellationToken;
 use Test2::V1 -ipP;
 $|++;
 
@@ -14,7 +14,7 @@ sub sem_parked_at ( $sem, $n = 1 ) {
     die "semaphore never showed $n waiter(s)";
 }
 subtest 'an interior park is interrupted by the scope token' => sub {
-    my $sem = Acme::Parataxis::Semaphore->new( count => 0 );
+    my $sem = Parataxis::Semaphore->new( count => 0 );
     my ( $tok, $after );
     async {
         my $w = fiber {
@@ -31,7 +31,7 @@ subtest 'an interior park is interrupted by the scope token' => sub {
         is $sem->waiters, 1, 'the interior wait parked under the scope';
         $tok->cancel;
         my $caught = dies { $w->await };
-        ok ref($caught) && $caught->isa('Acme::Parataxis::Error::Cancelled'), 'scope cancel interrupted the interior wait';
+        ok ref($caught) && $caught->isa('Parataxis::Error::Cancelled'), 'scope cancel interrupted the interior wait';
         is $caught->kind,             'cancelled',      'kind() is "cancelled"';
         is $caught->wait_reason->[0], 'Semaphore down', 'the error names the parked wait';
         is $sem->waiters,             0,                'the interrupted waiter was deregistered';
@@ -39,8 +39,8 @@ subtest 'an interior park is interrupted by the scope token' => sub {
     };
 };
 subtest 'a wait entered after the scope is cancelled fails fast, leaving no stale waiter' => sub {
-    my $sem = Acme::Parataxis::Semaphore->new( count => 0 );
-    my $ch  = Acme::Parataxis::Channel->new( capacity => 1 );
+    my $sem = Parataxis::Semaphore->new( count => 0 );
+    my $ch  = Parataxis::Channel->new( capacity => 1 );
     my ( $tok, $first, $second, $block_rv );
     async {
         my $w = fiber {
@@ -49,9 +49,9 @@ subtest 'a wait entered after the scope is cancelled fails fast, leaving no stal
                     my ($t) = @_;
                     $tok = $t;
                     my $e1 = dies { $sem->down };
-                    $first = ref($e1) && $e1->isa('Acme::Parataxis::Error::Cancelled');
+                    $first = ref($e1) && $e1->isa('Parataxis::Error::Cancelled');
                     my $e2 = dies { $ch->get };
-                    $second   = ref($e2) && $e2->isa('Acme::Parataxis::Error::Cancelled');
+                    $second   = ref($e2) && $e2->isa('Parataxis::Error::Cancelled');
                     $block_rv = 'done';
                     return $block_rv;
                 }
@@ -83,7 +83,7 @@ subtest 'a finished wait stays done; cancelling after normal exit is a no-op' =>
     is $v, 2, 'the finished wait kept its value through the exit';
 };
 subtest 'nested scopes: an inner cancel only kills inner waits' => sub {
-    my ( $sem_in, $sem_out ) = ( Acme::Parataxis::Semaphore->new( count => 0 ), Acme::Parataxis::Semaphore->new( count => 0 ) );
+    my ( $sem_in, $sem_out ) = ( Parataxis::Semaphore->new( count => 0 ), Parataxis::Semaphore->new( count => 0 ) );
     my ( $inner_tok, $outer_tok, $caught_inner, $outer_val );
     async {
         my $w = fiber {
@@ -101,7 +101,7 @@ subtest 'nested scopes: an inner cancel only kills inner waits' => sub {
                             }
                         );
                     };
-                    $caught_inner = ref($inner_err) && $inner_err->isa('Acme::Parataxis::Error::Cancelled');
+                    $caught_inner = ref($inner_err) && $inner_err->isa('Parataxis::Error::Cancelled');
                     $sem_out->down;
                     $outer_val = 'outer-ok';
                     return $outer_val;
@@ -122,7 +122,7 @@ subtest 'nested scopes: an inner cancel only kills inner waits' => sub {
     };
 };
 subtest 'composition with with_timeout: the deadline beats the scope' => sub {
-    my $sem = Acme::Parataxis::Semaphore->new( count => 0 );
+    my $sem = Parataxis::Semaphore->new( count => 0 );
     my $caught;
     async {
         $caught = dies {
@@ -133,11 +133,11 @@ subtest 'composition with with_timeout: the deadline beats the scope' => sub {
             );
         };
     };
-    ok ref($caught) && $caught->isa('Acme::Parataxis::Error::Timeout'), 'the deadline won over the (unfired) scope';
+    ok ref($caught) && $caught->isa('Parataxis::Error::Timeout'), 'the deadline won over the (unfired) scope';
     is $sem->waiters, 0, 'the timed-out waiter was deregistered';
 };
 subtest 'composition with with_timeout: the scope beats a still-armed deadline' => sub {
-    my $sem = Acme::Parataxis::Semaphore->new( count => 0 );
+    my $sem = Parataxis::Semaphore->new( count => 0 );
     my ( $tok, $caught );
     async {
         $caught = dies {
@@ -151,12 +151,12 @@ subtest 'composition with with_timeout: the scope beats a still-armed deadline' 
             );
         };
     };
-    ok ref($caught) && $caught->isa('Acme::Parataxis::Error::Cancelled'),    'the scope cancel won over the unexpired deadline';
-    ok !( ref($caught) && $caught->isa('Acme::Parataxis::Error::Timeout') ), 'not reported as a timeout';
+    ok ref($caught) && $caught->isa('Parataxis::Error::Cancelled'),    'the scope cancel won over the unexpired deadline';
+    ok !( ref($caught) && $caught->isa('Parataxis::Error::Timeout') ), 'not reported as a timeout';
     is $sem->waiters, 0, 'the deadline block left no waiter behind';
 };
 subtest 'no stale registrations leak from normal or thrown exits' => sub {
-    my $sem = Acme::Parataxis::Semaphore->new( count => 0 );
+    my $sem = Parataxis::Semaphore->new( count => 0 );
     my @toks;
     async {
         my $w = fiber {

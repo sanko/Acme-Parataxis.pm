@@ -1,13 +1,13 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber yield await_sleep with_timeout atomically retry];
-use Acme::Parataxis::TVar;    # compile the STM class up front so ->new is available before any atomically runs
+use Parataxis qw[async fiber yield await_sleep with_timeout atomically retry];
+use Parataxis::TVar;    # compile the STM class up front so ->new is available before any atomically runs
 use Test2::V1 -ipP;
 $|++;
 #
 subtest 'a single-writer transfer commits exactly once' => sub {
-    my $a = Acme::Parataxis::TVar->new( value => 100 );
-    my $b = Acme::Parataxis::TVar->new( value => 100 );
+    my $a = Parataxis::TVar->new( value => 100 );
+    my $b = Parataxis::TVar->new( value => 100 );
     my ( $runs, $rv );
     async {
         my $f = fiber {
@@ -28,8 +28,8 @@ subtest 'a single-writer transfer commits exactly once' => sub {
     is $b->value, 150, 'credit committed';
 };
 subtest 'classic deadlock: opposing transfers roll back and retry, neither hangs' => sub {
-    my $a = Acme::Parataxis::TVar->new( value => 100 );
-    my $b = Acme::Parataxis::TVar->new( value => 100 );
+    my $a = Parataxis::TVar->new( value => 100 );
+    my $b = Parataxis::TVar->new( value => 100 );
     my ( $r1, $r2 );
     async {
         my $f1 = fiber {
@@ -60,7 +60,7 @@ subtest 'classic deadlock: opposing transfers roll back and retry, neither hangs
     is $a->value + $b->value, 200, 'the ledger is conserved after rollback-retry';
 };
 subtest 'writes are invisible until commit' => sub {
-    my $v = Acme::Parataxis::TVar->new( value => 1 );
+    my $v = Parataxis::TVar->new( value => 1 );
     my $seen;
     async {
         my $w = fiber {
@@ -79,7 +79,7 @@ subtest 'writes are invisible until commit' => sub {
     is $v->value, 1001, 'the write lands only after commit';
 };
 subtest 'retry parks on the read set and wakes when a read TVar changes' => sub {
-    my $v = Acme::Parataxis::TVar->new( value => 0 );
+    my $v = Parataxis::TVar->new( value => 0 );
     my $got;
     async {
         my $w = fiber {
@@ -102,7 +102,7 @@ subtest 'retry parks on the read set and wakes when a read TVar changes' => sub 
     ok $v->waiters == 0, 'the waiter deregistered after the wake';
 };
 subtest 'a nested atomically joins the outer log (read-your-writes)' => sub {
-    my $a = Acme::Parataxis::TVar->new( value => 10 );
+    my $a = Parataxis::TVar->new( value => 10 );
     my $got;
     async {
         my $f = fiber {
@@ -123,7 +123,7 @@ subtest 'a nested atomically joins the outer log (read-your-writes)' => sub {
     is $a->value, 30, 'the nested write set committed as one transaction';
 };
 subtest 'with_timeout aborts a parked transaction cleanly' => sub {
-    my $v = Acme::Parataxis::TVar->new( value => 1 );
+    my $v = Parataxis::TVar->new( value => 1 );
     my $caught;
     async {
         my $f = fiber {
@@ -143,11 +143,11 @@ subtest 'with_timeout aborts a parked transaction cleanly' => sub {
         };
         $f->await;
     };
-    ok ref($caught) && $caught->isa('Acme::Parataxis::Error::Timeout'), 'a timeout interrupts a retry-parked transaction';
+    ok ref($caught) && $caught->isa('Parataxis::Error::Timeout'), 'a timeout interrupts a retry-parked transaction';
     is $v->value, 1, 'the aborted transaction committed nothing';
 };
 subtest 'TVar / atomically / retry croak outside the right context' => sub {
-    my $v = Acme::Parataxis::TVar->new( value => 1 );
+    my $v = Parataxis::TVar->new( value => 1 );
     like dies { $v->get }, qr[TVar operations must occur inside a scheduled fiber], 'get() outside a fiber';
     like dies {
         atomically( sub {1} )

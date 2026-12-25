@@ -1,7 +1,7 @@
 use v5.40;
 use Test2::V1 -ipP;
 use blib;
-use Acme::Parataxis;
+use Parataxis;
 use HTTP::Tiny;
 use IO::Socket::INET;
 use Time::HiRes qw[time];
@@ -9,15 +9,12 @@ use Socket      qw[SHUT_WR];
 use POSIX       ();
 $|++;
 #
-package Acme::Parataxis::Test::HTTP {
+package Parataxis::Test::HTTP {
     use parent 'HTTP::Tiny';
 
     sub _open_handle( $self, $request, $scheme, $host, $port, $peer ) {
-        my $handle = Acme::Parataxis::Test::HTTP::Handle->new(
-            timeout     => $self->{timeout},
-            SSL_options => $self->{SSL_options},
-            verify_SSL  => $self->{verify_SSL}
-        );
+        my $handle = Parataxis::Test::HTTP::Handle->new( timeout => $self->{timeout}, SSL_options => $self->{SSL_options},
+            verify_SSL => $self->{verify_SSL} );
         return $handle->connect( $scheme, $host, $port, $peer );
     }
 
@@ -42,7 +39,7 @@ package Acme::Parataxis::Test::HTTP {
 }
 {
 
-    package Acme::Parataxis::Test::HTTP::Handle;
+    package Parataxis::Test::HTTP::Handle;
     use parent -norequire, 'HTTP::Tiny::Handle';
 
     sub _do_timeout ( $self, $type, $timeout = $self->{timeout} ) {
@@ -59,17 +56,17 @@ package Acme::Parataxis::Test::HTTP {
                 # Suspend fiber and wait for background I/O check.
                 # await_* submits a job and yields 'WAITING'.
                 if ( $type eq 'read' ) {
-                    Acme::Parataxis->await_read( $self->{fh}, 500 );
+                    Parataxis->await_read( $self->{fh}, 500 );
                 }
                 else {
-                    Acme::Parataxis->await_write( $self->{fh}, 500 );
+                    Parataxis->await_write( $self->{fh}, 500 );
                 }
             }
         }
         return $self->SUPER::_do_timeout( $type, 0 );
     }
 }
-Acme::Parataxis::run(
+Parataxis::run(
     sub {
         my $listener = IO::Socket::INET->new(
             Listen    => 10,
@@ -83,18 +80,18 @@ Acme::Parataxis::run(
         my $server_port = $listener->sockport;
         diag 'Mock server listening on 127.0.0.1:' . $server_port;
         #
-        Acme::Parataxis->spawn(
+        Parataxis->spawn(
             sub {
                 while (1) {
 
                     # Wait for a connection
-                    Acme::Parataxis->await_read($listener);
+                    Parataxis->await_read($listener);
                     my $client = $listener->accept();
                     next unless $client;
                     $client->blocking(0);
 
                     # SPAWN a new fiber per connection for true concurrency
-                    Acme::Parataxis->spawn(
+                    Parataxis->spawn(
                         sub {
                             # Drain the request headers from client
                             my $buffer = '';
@@ -103,7 +100,7 @@ Acme::Parataxis::run(
                                 last if $buffer =~ /\r?\n\r?\n/;    # End of headers
                                 if ( !defined $bytes ) {
                                     last if $! != POSIX::EAGAIN && $! != POSIX::EWOULDBLOCK;
-                                    Acme::Parataxis->await_read( $client, 100 );
+                                    Parataxis->await_read( $client, 100 );
                                 }
                                 last if defined $bytes && $bytes == 0;    # EOF
                             }
@@ -127,7 +124,7 @@ Acme::Parataxis::run(
                                     last;
                                 }
                                 else {
-                                    Acme::Parataxis->await_write( $client, 100 );
+                                    Parataxis->await_write( $client, 100 );
                                 }
                             }
                             $client->shutdown(SHUT_WR);
@@ -141,10 +138,10 @@ Acme::Parataxis::run(
         my @urls = ("http://127.0.0.1:$server_port/") x 3;
         my @futures;
         for my $url (@urls) {
-            push @futures, Acme::Parataxis->spawn(
+            push @futures, Parataxis->spawn(
                 sub {
                     # Create a new HTTP object per fiber to avoid connection state contention
-                    my $http = Acme::Parataxis::Test::HTTP->new( timeout => 5 );
+                    my $http = Parataxis::Test::HTTP->new( timeout => 5 );
                     return $http->get($url);
                 }
             );
@@ -157,7 +154,7 @@ Acme::Parataxis::run(
             is $res->{content}, 'HI', 'Request ' . ( $i + 1 ) . ' content is correct';
         }
         $listener->close();
-        Acme::Parataxis::stop();
+        Parataxis::stop();
     }
 );
 #

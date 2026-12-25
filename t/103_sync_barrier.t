@@ -1,11 +1,11 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber await_sleep with_timeout];
-use Acme::Parataxis::Sync::Barrier;
+use Parataxis qw[async fiber await_sleep with_timeout];
+use Parataxis::Sync::Barrier;
 use Test2::V1 -ipP;
 $|++;
 subtest 'every party is released exactly once per phase, in lockstep' => sub {
-    my $b = Acme::Parataxis::Sync::Barrier->new( parties => 3 );
+    my $b = Parataxis::Sync::Barrier->new( parties => 3 );
     my @crossed;
     async {
         my @fs = map {
@@ -27,7 +27,7 @@ subtest 'every party is released exactly once per phase, in lockstep' => sub {
     }
 };
 subtest 'releases exactly n even when a party parks longer' => sub {
-    my $b = Acme::Parataxis::Sync::Barrier->new( parties => 3 );
+    my $b = Parataxis::Sync::Barrier->new( parties => 3 );
     my @crossed;
     async {
         my %fs = map {
@@ -46,7 +46,7 @@ subtest 'releases exactly n even when a party parks longer' => sub {
     is join( ',', sort @crossed ), '1,2,3', 'the slow party did not hold anyone past the boundary';
 };
 subtest 'a barrier is reusable for fresh generations' => sub {
-    my $b      = Acme::Parataxis::Sync::Barrier->new( parties => 2 );
+    my $b      = Parataxis::Sync::Barrier->new( parties => 2 );
     my $rounds = 0;
     async {
         for my $round ( 1 .. 3 ) {
@@ -62,7 +62,7 @@ subtest 'a barrier is reusable for fresh generations' => sub {
     is $rounds, 6, 'two parties completed three consecutive generations';
 };
 subtest 'an interrupted arrival unregisters without blocking the phase' => sub {
-    my $b = Acme::Parataxis::Sync::Barrier->new( parties => 3 );
+    my $b = Parataxis::Sync::Barrier->new( parties => 3 );
     my $err;
     async {
         $err = dies {
@@ -77,11 +77,11 @@ subtest 'an interrupted arrival unregisters without blocking the phase' => sub {
         is $two->await,   'two', 'the other live party was released too';
         is $b->remaining, 3,     'a fresh phase is armed for the next generation';
     };
-    ok ref($err) && $err->isa('Acme::Parataxis::Error::Timeout'), 'the first arrival timed out';
+    ok ref($err) && $err->isa('Parataxis::Error::Timeout'), 'the first arrival timed out';
 };
 subtest 'barrier construction and waits outside the scheduler croak' => sub {
-    like dies { Acme::Parataxis::Sync::Barrier->new( parties => 0 ) }, qr/positive number of parties/, 'parties < 1 croaks at construction';
-    my $b = Acme::Parataxis::Sync::Barrier->new( parties => 2 );
+    like dies { Parataxis::Sync::Barrier->new( parties => 0 ) }, qr/positive number of parties/, 'parties < 1 croaks at construction';
+    my $b = Parataxis::Sync::Barrier->new( parties => 2 );
     like dies { $b->arrive_and_wait }, qr/scheduled fiber/, 'arrive_and_wait croaks outside the scheduler';
 };
 #

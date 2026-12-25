@@ -2,8 +2,8 @@ use v5.40;
 use blib;
 $|++;
 use Config;
-use Acme::Parataxis           qw[run fiber await_sleep with_timeout];
-use Acme::Parataxis::Blocking qw[spawn_blocking set_max_blocking_threads max_blocking_threads];
+use Parataxis           qw[run fiber await_sleep with_timeout];
+use Parataxis::Blocking qw[spawn_blocking set_max_blocking_threads max_blocking_threads];
 use if $Config{useithreads} eq 'define', 'threads';            # 'use threads' must precede
 use if $Config{useithreads} eq 'define', 'threads::shared';    # threads::shared, so both are conditional
 use Time::HiRes qw[time];
@@ -39,7 +39,7 @@ use Time::HiRes qw[time];
 # the fastest run there is.
 if ( !( defined $Config{useithreads} && $Config{useithreads} eq 'define' ) ) {
     print "This perl is not built with useithreads, so spawn_blocking() cannot clone\n",
-        "an interpreter. Acme::Parataxis::Blocking is a no-op here; rebuild perl\n", "with -Dusethreads to run the offload demo.\n";
+        "an interpreter. Parataxis::Blocking is a no-op here; rebuild perl\n", "with -Dusethreads to run the offload demo.\n";
     exit 0;
 }
 my $POOL = 2;      # background interpreters; --pool to raise
@@ -93,7 +93,7 @@ my $rv    = run(
                     { lock $cur; $cur-- }
                     return $r;
                 },
-                $i,
+                $i
             );
         } 1 .. $JOBS;
 
@@ -120,7 +120,7 @@ my $rv    = run(
             timed => $timed,
             again => $again,
             ticks => $ticks,
-            peak  => do { lock $peak; $peak },
+            peak  => do { lock $peak; $peak }
         };
     }
 );

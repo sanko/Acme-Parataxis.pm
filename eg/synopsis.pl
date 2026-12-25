@@ -1,7 +1,7 @@
 use blib;
 {
     use v5.40;
-    use Acme::Parataxis qw[:all];
+    use Parataxis qw[:all];
     $|++;
     async {
         say 'Main task started';

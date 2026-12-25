@@ -1,10 +1,10 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber yield stop await_sleep maybe_yield];
-use Acme::Parataxis::Semaphore;
-use Acme::Parataxis::Signal;
-use Acme::Parataxis::Channel;
-use Acme::Parataxis::Future;
+use Parataxis qw[async fiber yield stop await_sleep maybe_yield];
+use Parataxis::Semaphore;
+use Parataxis::Signal;
+use Parataxis::Channel;
+use Parataxis::Future;
 use Test2::V1 -ipP;
 no warnings qw[recursion];    # fibers run on separate heap stacks; Perl's C-stack-depth heuristic misfires there
 $|++;
@@ -27,8 +27,8 @@ sub newsrng {
 }
 my $BASE_SEED = $ENV{PARATAXIS_STRESS_SEED} // 0xC0FFEE;
 my $ITERS     = $ENV{PARATAXIS_STRESS_ITER} // 8;
-sub live_count  { Acme::Parataxis::get_live_fiber_count() }
-sub outstanding { Acme::Parataxis::get_outstanding_jobs() }
+sub live_count  { Parataxis::get_live_fiber_count() }
+sub outstanding { Parataxis::get_outstanding_jobs() }
 
 sub one_iteration ($seed) {
     my $rng  = newsrng($seed);
@@ -43,10 +43,10 @@ sub one_iteration ($seed) {
         W => 1 + $rand->(10),                    # signal waiters (woken by the planned sends)
         A => $rand->(2) ? 4 + $rand->(10) : 0    # future awaiters
     );
-    my $fut  = Acme::Parataxis::Future->new;
-    my $sem  = Acme::Parataxis::Semaphore->new( count => 2 );
-    my $sig  = Acme::Parataxis::Signal->new;
-    my $chan = Acme::Parataxis::Channel->new( capacity => 1 );
+    my $fut  = Parataxis::Future->new;
+    my $sem  = Parataxis::Semaphore->new( count => 2 );
+    my $sig  = Parataxis::Signal->new;
+    my $chan = Parataxis::Channel->new( capacity => 1 );
     my %inv;
     my @fibers;
     for ( 1 .. $plan{S} ) {

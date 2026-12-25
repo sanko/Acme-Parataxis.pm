@@ -1,7 +1,7 @@
 use v5.40;
 use Test2::V1 -ipP;
 use blib;
-use Acme::Parataxis qw[run fiber yield await_sleep];
+use Parataxis qw[run fiber yield await_sleep];
 use IO::Select;
 use POSIX ();
 $|++;
@@ -59,14 +59,14 @@ subtest 'on_shutdown option plumbing' => sub {
 # This exercises the whole interrupt/drain/status path on every platform; only the OS signal delivery itself is
 # Unix-only below.
 subtest 'shutdown via the on_shutdown token (portable)' => sub {
-    my $tok = Acme::Parataxis::CancellationToken->new;
+    my $tok = Parataxis::CancellationToken->new;
     my $r   = run( on_shutdown => $tok, code => sub { return 'quick' } );
     is $r, 'quick', 'an unused on_shutdown token leaves the run normal';
     ok !$tok->cancelled, 'the token was not fired by a normal run';
 
     # Re-run with a canceller fiber: the token fires from inside the run, every fiber is interrupted, the waiter's
     # Error::Cancelled is swallowed by its own eval, and run() reports the interrupted status after draining.
-    my $tok2         = Acme::Parataxis::CancellationToken->new;
+    my $tok2         = Parataxis::CancellationToken->new;
     my $fired_marker = 0;
     my $r2           = run(
         on_shutdown => $tok2,
@@ -79,7 +79,7 @@ subtest 'shutdown via the on_shutdown token (portable)' => sub {
             };
             my $out = eval { await_sleep(60_000); 'slept' };
             return $out;
-        },
+        }
     );
     is $r2,           130,    'cancelling the on_shutdown token inside the run returns the interrupted status (130)';
     is $fired_marker, 2,      'every run fiber was woken and completed draining (no fiber outlived the shutdown)';
@@ -94,7 +94,7 @@ subtest 'shutdown via the on_shutdown token (portable)' => sub {
                     ->()
             };    # no-op
             return 'ok';
-        },
+        }
     );
     is $r3, 'ok', 'a plain completion with the callback form is untouched';
     my $r4 = run( sub {5} );
@@ -138,7 +138,7 @@ sub spawn_child ($body) {
         open STDOUT, '>&', $w or die "dup: $!";
         open STDERR, '>&', $w or die "dup: $!";
         $w->autoflush(1);
-        my $code = join "\n", 'use v5.40; use blib; use Acme::Parataxis qw[run await_sleep]; $|++;', $body, '';
+        my $code = join "\n", 'use v5.40; use blib; use Parataxis qw[run await_sleep]; $|++;', $body, '';
         exec $^X, '-Mblib', '-e', $code or die "exec: $!";
     }
     close $w;

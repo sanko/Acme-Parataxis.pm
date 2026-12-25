@@ -1,7 +1,7 @@
 use v5.40;
 use Test2::V1 -ipP;
 use blib;
-use Acme::Parataxis;
+use Parataxis;
 use experimental 'class';
 $|++;
 #
@@ -14,7 +14,7 @@ subtest 'Signal handled inside coroutine' => sub {
         diag 'Parent SIGINT handler reached';
         $signaled++;
     };
-    my $fiber = Acme::Parataxis->new(
+    my $fiber = Parataxis->new(
         code => sub {
             diag "Inside fiber: About to kill 'INT' self ($$)...";
             kill 'INT', $$;
@@ -34,10 +34,10 @@ subtest 'Signal during yield/resume' => sub {
         diag 'Parent SIGINT handler reached during suspension';
         $signaled++;
     };
-    my $fiber = Acme::Parataxis->new(
+    my $fiber = Parataxis->new(
         code => sub {
             diag 'Inside fiber: Yielding READY...';
-            Acme::Parataxis->yield('READY');
+            Parataxis->yield('READY');
             diag 'Inside fiber: Resumed after signal delivery.';
             return 'Finished';
         }

@@ -22,9 +22,9 @@
 use v5.40;
 use blib;
 $|++;
-use Acme::Parataxis qw[:all];
+use Parataxis qw[:all];
 no warnings 'experimental::try';    # try/catch below; the dist does the same in its .pm files
-use Acme::Parataxis::Semaphore;
+use Parataxis::Semaphore;
 use Config;
 use Digest::SHA ();
 use File::Find  ();
@@ -38,7 +38,7 @@ my $FILE_BYTES = shift // 262_144;
 # The install that makes sleep/read/sysread cooperative. It has to sit above the code that reads files, which is
 # below, and that is the whole placement rule: an override is resolved when each call site is *compiled*, so it
 # covers this file's reads and nothing from a module loaded before it.
-BEGIN { Acme::Parataxis->enable_transparent_unblocking() }
+BEGIN { Parataxis->enable_transparent_unblocking() }
 
 # CLEANUP => 0 on purpose, and this is not a style choice - it is the fix for a trap that only bites when the
 # threaded branch at the end of this file actually runs.
@@ -126,7 +126,7 @@ sub hash_loop {
     close $fh;
     return $sha->hexdigest;
 }
-Acme::Parataxis::run(
+Parataxis::run(
     sub {
         my $root = build_tree( $ROOT->dirname, $FILE_COUNT, $FILE_BYTES );
         my $mb   = $FILE_COUNT * $FILE_BYTES / 1_048_576;
@@ -242,7 +242,7 @@ Acme::Parataxis::run(
         # One fiber per file, bounded.
         say '4. One fiber per file, capped at four in flight.';
         say '';
-        my $sem = Acme::Parataxis::Semaphore->new( count => 4 );
+        my $sem = Parataxis::Semaphore->new( count => 4 );
         my @by_file;
         my ( $ms_e, $ticks_e ) = measure(
             '4 fibers at a time, chunked reads',
@@ -401,15 +401,15 @@ Acme::Parataxis::run(
 
         # The old blanket Windows gate is gone. Blocking.pod documents a narrow 5.42.x perl_clone/DESTROY
         # caveat on some Windows builds; the supported case is covered by t/357_clone_unblocking.t.
-        my $have_blocking = eval { require Acme::Parataxis::Blocking; 1 } ? 1 : 0;
+        my $have_blocking = eval { require Parataxis::Blocking; 1 } ? 1 : 0;
         if ( $have_blocking && $ithreads ) {
-            require Acme::Parataxis::Blocking;
+            require Parataxis::Blocking;
 
             # One call per file at the default pool size, which is the shape a caller actually writes. Measured
             # separately on a threaded build: this is *slower* than the inline loop at a pool of one, and only
             # wins once each file is big enough to pay for a thread. See eg/bench_offload.pl for the full table.
             my $t0  = Time::HiRes::time();
-            my @w   = map { Acme::Parataxis::Blocking::spawn_blocking( \&hash_addfile, $_ ) } @sorted;
+            my @w   = map { Parataxis::Blocking::spawn_blocking( \&hash_addfile, $_ ) } @sorted;
             my @out = map { $_->await } @w;
             my $ms  = ( Time::HiRes::time() - $t0 ) * 1000;
             printf "  spawn_blocking on all %d files:      %6.1f ms   (inline was %6.1f ms, %5.2fx)\n", scalar(@sorted), $ms, $ms_c, $ms / $ms_c;
@@ -428,9 +428,9 @@ Acme::Parataxis::run(
         }
         else {
             say '  The only way to speed up a CPU-bound digest is to get it off this OS thread, which needs a';
-            say '  background interpreter: the bundled Acme::Parataxis::Blocking module, via';
+            say '  background interpreter: the bundled Parataxis::Blocking module, via';
             say '  spawn_blocking(). It is not available here:';
-            printf "    Acme::Parataxis::Blocking installed: %s\n",   ( $have_blocking ? 'yes' : 'no' );
+            printf "    Parataxis::Blocking installed: %s\n",         ( $have_blocking ? 'yes' : 'no' );
             printf "    an ithreads perl for it to clone:      %s\n", ( $ithreads      ? 'yes' : 'no' );
             if ( !$ithreads ) {
                 printf "    \$Config{useithreads} is %s\n", ( defined $Config{useithreads} ? "'" . $Config{useithreads} . "'" : 'undef' );

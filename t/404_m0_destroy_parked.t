@@ -1,6 +1,6 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[run fiber yield await_sleep];
+use Parataxis qw[run fiber yield await_sleep];
 use Test2::V1 -ipP;
 $|++;
 
@@ -18,7 +18,7 @@ subtest 'destroying a fiber parked on a bare yield then reusing its id survives 
             sub {
                 my $parked = fiber { yield('WAITING'); 7 };
                 ok !$parked->is_done, "round $round: the fiber is parked";
-                Acme::Parataxis::destroy_coro( $parked->fid );
+                Parataxis::destroy_coro( $parked->fid );
                 my $g = fiber {7};
                 is $g->await, 7, "round $round: a fiber created after the destroy still runs";
             }
@@ -30,7 +30,7 @@ subtest 'destroying a fiber parked in a scheduled wait (await_sleep) is safe too
         sub {
             my $parked = fiber { await_sleep(1000); 1 };
             ok !$parked->is_done, 'the sleeper is parked on its job';
-            Acme::Parataxis::destroy_coro( $parked->fid );
+            Parataxis::destroy_coro( $parked->fid );
             my $g = fiber {7};
             is $g->await, 7, 'a fiber created after destroying a sleep-parked fiber still runs';
         }
@@ -41,7 +41,7 @@ subtest 'destroying a finished fiber is unaffected (control)' => sub {
         sub {
             my $done = fiber {7};
             $done->await;
-            Acme::Parataxis::destroy_coro( $done->fid );
+            Parataxis::destroy_coro( $done->fid );
             my $g = fiber {7};
             is $g->await, 7, 'a fiber created after destroying a finished fiber still runs';
         }

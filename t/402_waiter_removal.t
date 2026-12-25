@@ -1,17 +1,17 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber yield stop];
-use Acme::Parataxis::Semaphore;
-use Acme::Parataxis::Signal;
-use Acme::Parataxis::Future;
-use Acme::Parataxis::Channel;
+use Parataxis qw[async fiber yield stop];
+use Parataxis::Semaphore;
+use Parataxis::Signal;
+use Parataxis::Future;
+use Parataxis::Channel;
 use Test2::V1 -ipP;
 $|++;
 
 # remove_waiter unregisters a parked fiber so the primitive will never wake it. A removed waiter stays parked forever, and its Perl object must live until the process ends (destroying a mid-park fiber is safe since the C-level coroutine fix in t/046, but a removed waiter is never resumed, so its object is stashed in @parked and reclaimed by the runtime's own cleanup() during global destruction, as before). The block's run is ended with stop() so the deadlock detector is never reached.
 my @parked;
 subtest 'Semaphore: remove_waiter unregisters a parked fiber' => sub {
-    my $sem  = Acme::Parataxis::Semaphore->new( count => 0 );
+    my $sem  = Parataxis::Semaphore->new( count => 0 );
     my $done = '';
     async {
         my $w = fiber {
@@ -38,7 +38,7 @@ subtest 'Semaphore: remove_waiter unregisters a parked fiber' => sub {
     is $done, 'Z', 'only the live waiter completed';
 };
 subtest 'Signal: remove_waiter drops a parked fiber by id' => sub {
-    my $sig  = Acme::Parataxis::Signal->new( count => false );
+    my $sig  = Parataxis::Signal->new( count => false );
     my $done = '';
     async {
         my $w = fiber {
@@ -64,7 +64,7 @@ subtest 'Signal: remove_waiter drops a parked fiber by id' => sub {
     is $done, 'Z', 'only the live waiter ran';
 };
 subtest 'Signal: remove_waiter drops a callback by identity' => sub {
-    my $sig   = Acme::Parataxis::Signal->new( count => false );
+    my $sig   = Parataxis::Signal->new( count => false );
     my $fired = 0;
     my $cb    = sub { $fired++ };
     my $other = sub {1};
@@ -80,7 +80,7 @@ subtest 'Signal: remove_waiter drops a callback by identity' => sub {
     ok $sig->count, 'send remembered the signal (nobody waiting)';
 };
 subtest 'Future: remove_waiter unregisters a parked awaiter' => sub {
-    my $f   = Acme::Parataxis::Future->new;
+    my $f   = Parataxis::Future->new;
     my $got = 'sentinel';
     async {
         my $w = fiber { $got = $f->await };
@@ -97,7 +97,7 @@ subtest 'Future: remove_waiter unregisters a parked awaiter' => sub {
     is $got, 'x', 'sanity: only the live awaiter ran';
 };
 subtest 'Channel: remove_waiter drops a blocked getter' => sub {
-    my $ch  = Acme::Parataxis::Channel->new( capacity => 1 );
+    my $ch  = Parataxis::Channel->new( capacity => 1 );
     my @got = ();
     async {
         my $w = fiber { push @got, $ch->get };    # channel empty: parks the getter
@@ -116,7 +116,7 @@ subtest 'Channel: remove_waiter drops a blocked getter' => sub {
     is \@got, ['v'], 'only the live getter ran';
 };
 subtest 'Channel: remove_waiter drops a blocked putter' => sub {
-    my $ch      = Acme::Parataxis::Channel->new( capacity => 1 );
+    my $ch      = Parataxis::Channel->new( capacity => 1 );
     my $traffic = '';
     $ch->put('full');    # capacity reached: putters must park from here on
     async {

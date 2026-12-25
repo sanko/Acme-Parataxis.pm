@@ -1,7 +1,7 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[:all];
-use Time::HiRes     qw[time];
+use Parataxis   qw[:all];
+use Time::HiRes qw[time];
 $|++;
 
 # Stress Test 2: Concurrent I/O (Background Thread Pool)

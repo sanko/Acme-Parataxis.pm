@@ -1,14 +1,14 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber yield await_sleep];
-use Acme::Parataxis::Local;
+use Parataxis qw[async fiber yield await_sleep];
+use Parataxis::Local;
 use Test2::V1 -ipP;
 #
-my $DEFAULT = Acme::Parataxis::Local->new( default => 'fresh' );
-sub stash_exists ($f) { exists $Acme::Parataxis::FIBER_LOCALS{ refaddr($f) } }
-sub stash_keys ()     { scalar keys %Acme::Parataxis::FIBER_LOCALS }
+my $DEFAULT = Parataxis::Local->new( default => 'fresh' );
+sub stash_exists ($f) { exists $Parataxis::FIBER_LOCALS{ refaddr($f) } }
+sub stash_keys ()     { scalar keys %Parataxis::FIBER_LOCALS }
 subtest 'values are per-fiber and invisible to siblings' => sub {
-    my $main = Acme::Parataxis::Local->new;
+    my $main = Parataxis::Local->new;
     async {
         $main->set('main');
         is $main->get, 'main', 'main fiber sees its own value';
@@ -64,7 +64,7 @@ subtest 'a completed fiber releases its stash' => sub {
 };
 subtest 'a recycled fiber id never inherits a dead fiber\'s values' => sub {
     async {
-        my $poison = Acme::Parataxis::Local->new;
+        my $poison = Parataxis::Local->new;
         {
             my $f = fiber { $poison->set('poison'); 1 };
             $f->await;
@@ -82,7 +82,7 @@ subtest 'a recycled fiber id never inherits a dead fiber\'s values' => sub {
     };
 };
 subtest 'get/set croak outside the scheduler' => sub {
-    my $vl = Acme::Parataxis::Local->new;
+    my $vl = Parataxis::Local->new;
     like dies { $vl->get },    qr/must be called from inside a scheduled fiber/, 'get croaks outside a scheduled fiber';
     like dies { $vl->set(1) }, qr/must be called from inside a scheduled fiber/, 'set croaks outside a scheduled fiber';
 };

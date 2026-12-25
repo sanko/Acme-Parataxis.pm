@@ -1,7 +1,7 @@
 use v5.40;
 use Test2::V1 -ipP;
 use blib;
-use Acme::Parataxis;
+use Parataxis;
 use HTTP::Tiny;
 use Time::HiRes qw[time];
 
@@ -13,12 +13,12 @@ if ( !$http_check->get('http://www.google.com')->{success} && !$http_check->get(
 #
 {
 
-    package Acme::Parataxis::Test::PoolHTTP;
+    package Parataxis::Test::PoolHTTP;
     use parent 'HTTP::Tiny';
 
     sub _open_handle {
         my ( $self, $request, $scheme, $host, $port, $peer ) = @_;
-        my $handle = Acme::Parataxis::Test::PoolHTTP::Handle->new(
+        my $handle = Parataxis::Test::PoolHTTP::Handle->new(
             timeout            => $self->{timeout},
             SSL_options        => $self->{SSL_options},
             verify_SSL         => $self->{verify_SSL},
@@ -50,7 +50,7 @@ if ( !$http_check->get('http://www.google.com')->{success} && !$http_check->get(
 }
 {
 
-    package Acme::Parataxis::Test::PoolHTTP::Handle;
+    package Parataxis::Test::PoolHTTP::Handle;
     use parent -norequire, 'HTTP::Tiny::Handle';
 
     sub _do_timeout {
@@ -64,20 +64,20 @@ if ( !$http_check->get('http://www.google.com')->{success} && !$http_check->get(
                 return 0 if $elapsed > $timeout;
                 my $wait = ( $timeout - $elapsed ) > 0.5 ? 0.5 : ( $timeout - $elapsed );
                 if ( $type eq 'read' ) {
-                    Acme::Parataxis->await_read( $self->{fh}, int( $wait * 1000 ) );
+                    Parataxis->await_read( $self->{fh}, int( $wait * 1000 ) );
                 }
                 else {
-                    Acme::Parataxis->await_write( $self->{fh}, int( $wait * 1000 ) );
+                    Parataxis->await_write( $self->{fh}, int( $wait * 1000 ) );
                 }
             }
         }
         return $self->SUPER::_do_timeout( $type, 0 );
     }
 }
-Acme::Parataxis::run(
+Parataxis::run(
     sub {
         # Testing reentrancy: Use a SINGLE HTTP::Tiny object across multiple concurrent fibers
-        my $http  = Acme::Parataxis::Test::PoolHTTP->new( timeout => 10, verify_SSL => 0 );
+        my $http  = Parataxis::Test::PoolHTTP->new( timeout => 10, verify_SSL => 0 );
         my @queue = qw[
             http://example.com
             https://www.google.com/
@@ -92,9 +92,9 @@ Acme::Parataxis::run(
         diag "Main: Starting worker pool with $worker_count fibers to process " . scalar(@queue) . " URLs...";
 
         for my $w_id ( 1 .. $worker_count ) {
-            push @workers, Acme::Parataxis->spawn(
+            push @workers, Parataxis->spawn(
                 sub {
-                    my $fid = Acme::Parataxis->current_fid;
+                    my $fid = Parataxis->current_fid;
                     while (1) {
                         my $url = shift @queue;
                         last unless $url;
@@ -133,7 +133,7 @@ Acme::Parataxis::run(
                 }
             };
         }
-        Acme::Parataxis::stop();
+        Parataxis::stop();
     }
 );
 done_testing();

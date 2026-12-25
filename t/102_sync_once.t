@@ -1,11 +1,11 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber await_sleep];
-use Acme::Parataxis::Sync::Once;
+use Parataxis qw[async fiber await_sleep];
+use Parataxis::Sync::Once;
 use Test2::V1 -ipP;
 $|++;
 subtest 'the action runs exactly once and racing callers block till done' => sub {
-    my $o    = Acme::Parataxis::Sync::Once->new;
+    my $o    = Parataxis::Sync::Once->new;
     my $done = 0;
     my $runs = 0;
     my @waiter_res;
@@ -33,7 +33,7 @@ subtest 'the action runs exactly once and racing callers block till done' => sub
     ok $o->done,                'Once reports done afterwards';
 };
 subtest 'late callers no-op immediately' => sub {
-    my $o    = Acme::Parataxis::Sync::Once->new;
+    my $o    = Parataxis::Sync::Once->new;
     my $runs = 0;
     async {
         $o->do( sub { $runs++ } );
@@ -45,7 +45,7 @@ subtest 'late callers no-op immediately' => sub {
     };
 };
 subtest 'an init that dies still completes the Once' => sub {
-    my $o   = Acme::Parataxis::Sync::Once->new;
+    my $o   = Parataxis::Sync::Once->new;
     my $err = '';
     async {
         $err = dies {
@@ -60,7 +60,7 @@ subtest 'an init that dies still completes the Once' => sub {
     ok $o->done, 'the Once is still marked done after the init died';
 };
 subtest 'do() is not reentrant and wants a CODE ref' => sub {
-    my $o = Acme::Parataxis::Sync::Once->new;
+    my $o = Parataxis::Sync::Once->new;
     async {
         like dies { $o->do('not-code') }, qr/CODE reference/, 'a non-code argument croaks';
         my $err;
@@ -75,7 +75,7 @@ subtest 'do() is not reentrant and wants a CODE ref' => sub {
     };
 };
 subtest 'actions must run inside a scheduled fiber' => sub {
-    my $o = Acme::Parataxis::Sync::Once->new;
+    my $o = Parataxis::Sync::Once->new;
     like dies {
         $o->do( sub {1} )
     }, qr/scheduled fiber/, 'do() croaks outside the scheduler';

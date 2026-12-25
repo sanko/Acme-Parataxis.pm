@@ -35,7 +35,7 @@
 #      work. Check the ceiling before designing around it.
 #
 # A second OS thread is a different story, and it deserves a second table. These are real numbers,
-# not a proxy: a threaded 5.44.0 build (useithreads=define) with Acme::Parataxis::Blocking, same
+# not a proxy: a threaded 5.44.0 build (useithreads=define) with Parataxis::Blocking, same
 # fixture, same machine. Each row is its own process, because the pool size is fixed at the first
 # spawn_blocking and cannot be changed afterwards.
 #
@@ -66,12 +66,12 @@
 use v5.40;
 use blib;
 $|++;
-use Acme::Parataxis qw[:all];
-use POSIX           ();
-use File::Temp      ();
-use File::Spec      ();
-use Digest::SHA     ();
-use Time::HiRes     ();
+use Parataxis   qw[:all];
+use POSIX       ();
+use File::Temp  ();
+use File::Spec  ();
+use Digest::SHA ();
+use Time::HiRes ();
 #
 my $ROUNDS = shift                                                                                            // 3;
 my $TREE   = shift                                                                                            // 20;
@@ -281,7 +281,7 @@ if ($REAL_FORK) {
                         # cannot watch, and never a byte count. Testing the return for > 0 happens
                         # to work here, which is exactly why it is worth stating: a read that is
                         # ready and a read that returns 0 both look fine, and neither is a count.
-                        Acme::Parataxis->await_read( $s->[1], 10_000 ) == 1 or return 0;
+                        Parataxis->await_read( $s->[1], 10_000 ) == 1 or return 0;
                         return CORE::sysread( $s->[1], $buf, 64 );
                     }
                 } 0 .. $N - 1;

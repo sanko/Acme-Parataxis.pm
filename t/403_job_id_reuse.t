@@ -1,6 +1,6 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber yield stop await_sleep];
+use Parataxis qw[async fiber yield stop await_sleep];
 use Test2::V1 -ipP;
 $|++;
 
@@ -13,8 +13,8 @@ subtest 'Destroyed fiber id stays reserved until its jobs drain' => sub {
 # Run 1: spawn a fiber that fires a 120ms sleep it never awaits, then finishes immediately. The id must be captured from inside the body, because the object's fid slot is invalidated (-1) once it finishes.
     async {
         $A2 = fiber {
-            $fidA = Acme::Parataxis->current_fid;
-            Acme::Parataxis::submit_c_job( 0, 120, 0 );
+            $fidA = Parataxis->current_fid;
+            Parataxis::submit_c_job( 0, 120, 0 );
             return 'stale';
         };
         yield for 1 .. 2;
@@ -23,7 +23,7 @@ subtest 'Destroyed fiber id stays reserved until its jobs drain' => sub {
     ok defined $fidA, "fiber A fired an un-awaited 120ms job and finished (fid $fidA)";
 
 # Destroy the finished fiber while its job is still pending. This is the operation is_done/DESTROY perform once a discard/bundle feature exists; the job must keep the id reserved.
-    Acme::Parataxis::destroy_coro($fidA);
+    Parataxis::destroy_coro($fidA);
 
     # Run 2, right after: a new fiber must not inherit A's id, and it must be woken only by its own sleep and not by A's stale completion at ~120ms.
     my ( $fidX, $tX );

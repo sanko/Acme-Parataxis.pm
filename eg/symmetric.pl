@@ -1,10 +1,10 @@
 use v5.40;
 use blib;
-use Acme::Parataxis;
+use Parataxis;
 
 # Symmetric coroutines (Producer/Consumer)
 my ( $producer, $consumer );
-$producer = Acme::Parataxis->new(
+$producer = Parataxis->new(
     code => sub {
         for my $item (qw[Apple Banana Cherry]) {
             say "Producer: Created $item. Transferring to Consumer...";
@@ -15,11 +15,11 @@ $producer = Acme::Parataxis->new(
         $consumer->transfer(undef);
     }
 );
-$consumer = Acme::Parataxis->new(
+$consumer = Parataxis->new(
     code => sub {
 
         # Initial yield to wait for the first item from the Producer
-        my $item = Acme::Parataxis->yield();
+        my $item = Parataxis->yield();
         while ( defined $item ) {
             say "  Consumer: Received '$item'. Processing...";
             say '  Consumer: Done processing. Transferring back to Producer...';
@@ -28,7 +28,7 @@ $consumer = Acme::Parataxis->new(
             $item = $producer->transfer();
         }
         say '  Consumer: Shutting down.';
-        Acme::Parataxis->root->transfer();    # Return to main
+        Parataxis->root->transfer();    # Return to main
     }
 );
 say 'Main: Starting the dance...';

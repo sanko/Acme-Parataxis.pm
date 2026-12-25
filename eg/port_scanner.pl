@@ -1,7 +1,7 @@
 use v5.40;
 use lib 'lib';
 use blib;
-use Acme::Parataxis;
+use Parataxis;
 use IO::Socket::INET;
 use Errno       qw[EINPROGRESS EWOULDBLOCK];
 use Time::HiRes qw[time];
@@ -14,7 +14,7 @@ my $target = '127.0.0.1';
 my @ports  = ( 22, 80, 443, 3306, 3389, 5432, 8080, 9999 );    # Common ports + our demo server
 
 # To make the test interesting, let's start a tiny listener on 9999 in a fiber
-Acme::Parataxis::run(
+Parataxis::run(
     sub {
         say "Main: Starting parallel scan of $target...";
         my $start_time = time;
@@ -27,7 +27,7 @@ Acme::Parataxis::run(
 
         # Spawn a fiber for each port we want to scan
         for my $port (@ports) {
-            push @futures, Acme::Parataxis->spawn(
+            push @futures, Parataxis->spawn(
                 sub {
                     my $s = IO::Socket::INET->new( PeerAddr => $target, PeerPort => $port, Proto => 'tcp', Blocking => 0 );
 
@@ -37,7 +37,7 @@ Acme::Parataxis::run(
                     # On most OSs, a non-blocking connect returns immediately with EINPROGRESS
                     # We wait for the socket to become WRITABLE to know if it connected.
                     # We'll give it a 1s timeout
-                    my $res = Acme::Parataxis->await_write( $s, 1000 );
+                    my $res = Parataxis->await_write( $s, 1000 );
                     if ( defined $res && $res > 0 && $s->connected ) {
                         $s->close();
                         return { port => $port, status => 'OPEN' };
@@ -65,6 +65,6 @@ Acme::Parataxis::run(
         }
         say sprintf 'Total scan time: %.2fs', $elapsed;
         $server->close() if $server;
-        Acme::Parataxis::stop();
+        Parataxis::stop();
     }
 );

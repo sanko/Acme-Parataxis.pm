@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Graduated from the Acme:: namespace.
+
+### Fixed
+
+- Prevented `CvDEPTH` corruption and padlist leaks when spawning fibers into active subroutines or tearing down parked frames in shared CVs.
+- Fixed a reference leak on every `spawn_fiber()` return and eliminated stale C-job completions spuriously waking subsequent waits via sequence tracking.
+- Resolved a deadlock in `pmap()` where the feeder spun indefinitely after worker failures, and deduplicated `@ready` against the scheduler queue to prevent double-resumes.
+- Handled `Channel->select(timeout => 0)` immediately instead of parking forever, and balanced semaphore capacity accounting in `Channel::put_priority()`.
+- Fixed an operator-precedence bug in `Actor::swap()` that permitted non-coderefs, and resolved teardown hangs when unreferenced actor handles are dropped before stopping.
+- Ensured `RateLimiter::acquire($n)` unblocks cleanly on `stop()` with partial-token refunds on interrupt, and prevented `WaitGroup::add()` from mutating counter on negative checks.
+- Hardened `spawn_blocking_fork()` to reliably kill/reap child processes and release semaphore permits on interrupt, and avoided high-CPU sub-tick spins on Windows in `spawn_blocking()`.
+- Added directional `unwatch_read()` and `unwatch_write()` across event-loop drivers so concurrent read and write watches on the same handle don't cancel each other.
+- Fixed NUL-padding in `Compat::_store()` when writing past buffer length, preserved leading `undef` in `yield()`, and avoided modifying read-only SVs in `_mark_done()`.
+
 ## [v0.1.7] - 2026-11-28
 
 All about the benchmarks this time.
@@ -91,41 +107,41 @@ Borrowing patterns from Rust, Erlang, Java, etc. to bring more familiar concurre
 
 ### Added
 
-- `Acme::Parataxis::Blocking`: CPU offloading onto a bounded pool of cloned interpreters via `spawn_blocking` (lazily loads threads/shared modules on first use).
+- `Parataxis::Blocking`: CPU offloading onto a bounded pool of cloned interpreters via `spawn_blocking` (lazily loads threads/shared modules on first use).
 - `spawn_blocking_fork`: Process-based CPU offloading for non-ithreads Perls with IPC via `Storable`, bounded worker pools, and signal-based cancellation via `kill_blocking_fork`.
-- `Acme::Parataxis::Actor`: Mailbox-driven actors with bounded queues, backpressure, `ask` (returning a `Future`), `send`, and graceful teardown.
-- `Acme::Parataxis::Supervisor`: OTP-style supervision trees supporting `OneForOne`, `OneForAll`, and `RestForOne` restart strategies with configurable restart budgets.
+- `Parataxis::Actor`: Mailbox-driven actors with bounded queues, backpressure, `ask` (returning a `Future`), `send`, and graceful teardown.
+- `Parataxis::Supervisor`: OTP-style supervision trees supporting `OneForOne`, `OneForAll`, and `RestForOne` restart strategies with configurable restart budgets.
 - Synchronization primitives:
-  - `Acme::Parataxis::Sync::Mutex`: Non-reentrant lock with strict FIFO hand-off and ownership tracking.
-  - `Acme::Parataxis::Sync::RwLock`: Writer-preferring, reentrant read/write lock.
-  - `Acme::Parataxis::Sync::WaitGroup`: Fiber job counter (`add`, `done`, `wait`).
-  - `Acme::Parataxis::Sync::Barrier`: Reusable phase rendezvous point.
-  - `Acme::Parataxis::Sync::Once`: Race-safe, single-execution initializer.
+  - `Parataxis::Sync::Mutex`: Non-reentrant lock with strict FIFO hand-off and ownership tracking.
+  - `Parataxis::Sync::RwLock`: Writer-preferring, reentrant read/write lock.
+  - `Parataxis::Sync::WaitGroup`: Fiber job counter (`add`, `done`, `wait`).
+  - `Parataxis::Sync::Barrier`: Reusable phase rendezvous point.
+  - `Parataxis::Sync::Once`: Race-safe, single-execution initializer.
 - Structured concurrency & flow control:
   - `nursery( sub ($n) { ... } )`: Structured fiber scopes where child errors cancel siblings and propagate outward.
   - `pmap( { concurrency => $n, }, sub ( $item ) { ... }, @items )`: Parallel list mapping over a bounded fiber pool.
   - `with_timeout( $ms, [ $token, ] $code )` and `with_cancel( $code )`: Cooperative deadline and cancellation scopes.
-  - `Acme::Parataxis::CancellationToken`: Cooperative park-interrupt token.
-  - `Acme::Parataxis::Local`: Fiber-local ambient storage.
-  - `Acme::Parataxis::Generator`: Stackful, lazy pull iterator.
-  - `Acme::Parataxis::Monitor`: Non-owning fiber observer.
+  - `Parataxis::CancellationToken`: Cooperative park-interrupt token.
+  - `Parataxis::Local`: Fiber-local ambient storage.
+  - `Parataxis::Generator`: Stackful, lazy pull iterator.
+  - `Parataxis::Monitor`: Non-owning fiber observer.
 - Channels & Streams:
-  - `Acme::Parataxis::Channel::select`: CSP-style waiting across multiple channels with random case selection to prevent starvation.
+  - `Parataxis::Channel::select`: CSP-style waiting across multiple channels with random case selection to prevent starvation.
   - `try_get` / `try_put` non-blocking channel operations and per-channel timeout configurations.
-  - `Acme::Parataxis::Stream`: Backpressure-driven channel pipelines (`map`, `filter`, `batch`, `batch_time`, `throttle`).
-  - `Acme::Parataxis::Ticker`: Drift-free interval timer.
-  - `Acme::Parataxis::RateLimiter`: Token bucket limiter driven by `Ticker`.
-- Software Transactional Memory (STM): `Acme::Parataxis::TVar` cells and `atomically` transactions with conflict detection and `retry()`.
+  - `Parataxis::Stream`: Backpressure-driven channel pipelines (`map`, `filter`, `batch`, `batch_time`, `throttle`).
+  - `Parataxis::Ticker`: Drift-free interval timer.
+  - `Parataxis::RateLimiter`: Token bucket limiter driven by `Ticker`.
+- Software Transactional Memory (STM): `Parataxis::TVar` cells and `atomically` transactions with conflict detection and `retry()`.
 - Future combinators: `wait_all` and `wait_any`.
 - Event loop & OS integration:
-  - Event loop drivers: `Acme::Parataxis::Driver::Mojo` and `Acme::Parataxis::Driver::IOAsync`.
-  - Transparent unblocking (`Acme::Parataxis::Compat`): Opt-in cooperative `CORE::GLOBAL` overrides for `sleep`, `read`, and `sysread`.
+  - Event loop drivers: `Parataxis::Driver::Mojo` and `Parataxis::Driver::IOAsync`.
+  - Transparent unblocking (`Parataxis::Compat`): Opt-in cooperative `CORE::GLOBAL` overrides for `sleep`, `read`, and `sysread`.
   - Deterministic virtual clock via `run( virtual => 1 )` and `advance( $ms )`.
   - Graceful shutdown handlers via `run( on_shutdown => ... )` for `SIGINT`/`SIGTERM`.
   - `fd_setsize()` introspection helper.
 - Diagnostics & Introspection:
   - `dump_fibers()` and backtrace-rich deadlock diagnostics.
-  - New exceptions: `Acme::Parataxis::Error`, `Error::Cancelled`, and `Error::Timeout`.
+  - New exceptions: `Parataxis::Error`, `Error::Cancelled`, and `Error::Timeout`.
   - Verified Perl `defer` compatibility within fiber scopes.
 
 ### Fixed
@@ -145,7 +161,7 @@ Borrowing patterns from Rust, Erlang, Java, etc. to bring more familiar concurre
 - Prevented uninitialized memory bugs in BSD `get_cpu_count` sysctl lookups.
 - `exit()` from inside yielded fibers is now safely trapped and re-raised across all platforms.
 - Fixed pad argument and buffer truncation when multiple fibers park inside the same shared subroutine.
-- Resolved `Can't undef active subroutine` when disabling `Acme::Parataxis::Compat` by correctly cleaning up fabricated `CvDEPTH` frames.
+- Resolved `Can't undef active subroutine` when disabling `Parataxis::Compat` by correctly cleaning up fabricated `CvDEPTH` frames.
 - Corrected C function signature for `para_release_cv_depth` under Affix on Windows.
 - Fixed `Can't undef active subroutine during global destruction` when multiple fibers park concurrently in the same CV (Pass 1c depth settlement).
 - Traversed nested runlevels (`si_prev`/`si_next`) during depth settlement to prevent `cx_popsub_args` assertion failures inside test subtest blocks.
@@ -165,10 +181,10 @@ Anyway, the major win is that fiber hot path has been moved from Perl into C and
 
 ### Added
 
-- `Acme::Parataxis::Channel`: a buffered FIFO message queue for producer/consumer patterns between fibers. Writers block when full, readers when empty; a capacity of `1` makes it a rendezvous point. Built on two semaphores.
-- `Acme::Parataxis::Future`: a one-shot placeholder for an eventual computation result. A producer fires `set_result`/`set_error` exactly once; consumers pick it up with `await`/`result` or register an `on_ready` callback.
-- `Acme::Parataxis::Semaphore`: a counting semaphore with no ownership: blocked fibers are parked (no busy-wait) and resumed FIFO as permits become available.
-- `Acme::Parataxis::Signal`: a two-state flag with a FIFO queue of waiters. `send` latches the signal so a later `wait` consumes it immediately, while `broadcast` wakes every queued waiter at once (and drops if nobody is waiting).
+- `Parataxis::Channel`: a buffered FIFO message queue for producer/consumer patterns between fibers. Writers block when full, readers when empty; a capacity of `1` makes it a rendezvous point. Built on two semaphores.
+- `Parataxis::Future`: a one-shot placeholder for an eventual computation result. A producer fires `set_result`/`set_error` exactly once; consumers pick it up with `await`/`result` or register an `on_ready` callback.
+- `Parataxis::Semaphore`: a counting semaphore with no ownership: blocked fibers are parked (no busy-wait) and resumed FIFO as permits become available.
+- `Parataxis::Signal`: a two-state flag with a FIFO queue of waiters. `send` latches the signal so a later `wait` consumes it immediately, while `broadcast` wakes every queued waiter at once (and drops if nobody is waiting).
 
 ### Fixed
 
@@ -204,9 +220,11 @@ Anyway, the major win is that fiber hot path has been moved from Perl into C and
 This version comes with a dynamic thread pool and an improved API.
 
 ### Added
+
 - New ergonomic API using exported functions like `async { ... }`, `fiber { ... }`, and `await( $target )`.
 
 ### Changed
+
 - Refactored native thread pool to use cond vars (`PARA_COND_*`) instead of busy polling, reducing idle CPU usage to near zero.
 - Switched to a global job queue for the thread pool for better load balancing across worker threads.
 - Reduced default fiber stack size from 4MB to 512K.
@@ -219,9 +237,11 @@ This version comes with a dynamic thread pool and an improved API.
 Asynchronous HTTP::Tiny is basically a semi-automatic footgun.
 
 ### Fixed
+
 - Resolved `AvFILLp(av) == -1` and `!AvREAL(av)` assertion failures in `Perl_pp_entersub` on `DEBUGGING` builds of Perl. This was fixed by ensuring Slot 0 (the argument array) of the next pad depth is correctly initialized during fiber context switches.
 
 ### Changed
+
 - Increased fiber stack size to 4MB to provide better support for deep Perl calls and regex operations. This is a temp solution.
 
 ## [v0.0.8] - 2026-02-19
@@ -229,6 +249,7 @@ Asynchronous HTTP::Tiny is basically a semi-automatic footgun.
 All the remaining failing smokers all had old versions of Affix and sure enough when I installed v1.0.6, I saw the same failure. Always the most obvious thing...
 
 ### Changed
+
 - Require Affix v1.0.7
 
 ## [v0.0.7] - 2026-02-18
@@ -236,67 +257,76 @@ All the remaining failing smokers all had old versions of Affix and sure enough 
 Another dist targetting a specific CPAN smoker. I cannot replicate the failure in https://www.cpantesters.org/cpan/report/f0ca1d14-0cfa-11f1-9988-e7d94c615303, so I'm just trying different things...
 
 ### Fixed?
+
 - Arguments passed to a fiber might not be released until the fiber object was destroyed.
 
 ## [v0.0.6] - 2026-02-18
 
 ### Fixed
+
 - Resolved assertion failures in `Perl_cx_popsub_args` and `Perl_pp_entersub` when running on a `DEBUGGING` build of Perl. This was fixed by ensuring `CvDEPTH` and pads are correctly restored during context switches. (I hope...)
 
 ### Added
+
 - Added `--debug` build to GitHub Actions matrix to ensure future compatibility with Perl debugging builds.
 
 ### Changed
+
 - Refactored `swap_perl_state` to be more robust regarding Perl's internal stack management.
 
 ## [v0.0.5] - 2026-02-18
 
 ### Changed
+
 - I'm honeslty just throwing stuff at the wall. Between my local machines and GH CI workflows, I cannot replicate some of the failures I'm seeing from smokers which makes them virtually impossible to resolve.
 
 ## [v0.0.4] - 2026-02-17
 
 ### Changed
 
-  - Attempt to only spawn max X threads in `t/006_parallel.t` where X is 3 or the `get_thread_pool_size()`? See https://www.cpantesters.org/cpan/report/ecf1410e-0c46-11f1-8628-aee76d8775ea
-  - Recalculate `PL_curpad = AvARRAY(PL_comppad)` in `swap_perl_state`? See https://www.cpantesters.org/cpan/report/e7244bd8-0c44-11f1-b3ab-94362698fc84
+- Attempt to only spawn max X threads in `t/006_parallel.t` where X is 3 or the `get_thread_pool_size()`? See https://www.cpantesters.org/cpan/report/ecf1410e-0c46-11f1-8628-aee76d8775ea
+- Recalculate `PL_curpad = AvARRAY(PL_comppad)` in `swap_perl_state`? See https://www.cpantesters.org/cpan/report/e7244bd8-0c44-11f1-b3ab-94362698fc84
 
 ## [v0.0.3] - 2026-02-17
 
 ### Changed
-  - Adding an optional timeout to `await_read` and `await_write`.
-  - Allow fibers to return complex data (AV*, HV*).
+
+- Adding an optional timeout to `await_read` and `await_write`.
+- Allow fibers to return complex data (AV*, HV*).
 
 ## [v0.0.2] - 2026-02-17
 
 ### Fixed
-  - Fixed segfault in `coro_yield` by adding NULL checks for destroyed or missing fibers.
-  - Resolved stall in exception handling by introducing `last_sender` tracking to prevent `parent_id` cycles.
+
+- Fixed segfault in `coro_yield` by adding NULL checks for destroyed or missing fibers.
+- Resolved stall in exception handling by introducing `last_sender` tracking to prevent `parent_id` cycles.
 
 ### Changed
-  - Made unit tests a lot more noisy
+
+- Made unit tests a lot more noisy
 
 ## [v0.0.1] - 2026-02-16
 
 ### Changes
-  - It exists! It shouldn't but it does.
 
-[Unreleased]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.1.7...HEAD
-[v0.1.7]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.1.6...v0.1.7
-[v0.1.6]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.1.5...v0.1.6
-[v0.1.5]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.1.4...v0.1.5
-[v0.1.4]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.1.3...v0.1.4
-[v0.1.3]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.1.2...v0.1.3
-[v0.1.2]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.1.1...v0.1.2
-[v0.1.1]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.1.0...v0.1.1
-[v0.1.0]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.0.10...v0.1.0
-[v0.0.10]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.0.9...v0.0.10
-[v0.0.9]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.0.8...v0.0.9
-[v0.0.8]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.0.7...v0.0.8
-[v0.0.7]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.0.6...v0.0.7
-[v0.0.6]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.0.5...v0.0.6
-[v0.0.5]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.0.4...v0.0.5
-[v0.0.4]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.0.3...v0.0.4
-[v0.0.3]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.0.2...v0.0.3
-[v0.0.2]: https://github.com/sanko/Acme-Parataxis.pm/compare/v0.0.1...v0.0.2
-[v0.0.1]: https://github.com/sanko/Acme-Parataxis.pm/releases/tag/v0.0.1
+- It exists! It shouldn't but it does.
+
+[Unreleased]: https://github.com/sanko/Parataxis.pm/compare/v0.1.7...HEAD
+[v0.1.7]: https://github.com/sanko/Parataxis.pm/compare/v0.1.6...v0.1.7
+[v0.1.6]: https://github.com/sanko/Parataxis.pm/compare/v0.1.5...v0.1.6
+[v0.1.5]: https://github.com/sanko/Parataxis.pm/compare/v0.1.4...v0.1.5
+[v0.1.4]: https://github.com/sanko/Parataxis.pm/compare/v0.1.3...v0.1.4
+[v0.1.3]: https://github.com/sanko/Parataxis.pm/compare/v0.1.2...v0.1.3
+[v0.1.2]: https://github.com/sanko/Parataxis.pm/compare/v0.1.1...v0.1.2
+[v0.1.1]: https://github.com/sanko/Parataxis.pm/compare/v0.1.0...v0.1.1
+[v0.1.0]: https://github.com/sanko/Parataxis.pm/compare/v0.0.10...v0.1.0
+[v0.0.10]: https://github.com/sanko/Parataxis.pm/compare/v0.0.9...v0.0.10
+[v0.0.9]: https://github.com/sanko/Parataxis.pm/compare/v0.0.8...v0.0.9
+[v0.0.8]: https://github.com/sanko/Parataxis.pm/compare/v0.0.7...v0.0.8
+[v0.0.7]: https://github.com/sanko/Parataxis.pm/compare/v0.0.6...v0.0.7
+[v0.0.6]: https://github.com/sanko/Parataxis.pm/compare/v0.0.5...v0.0.6
+[v0.0.5]: https://github.com/sanko/Parataxis.pm/compare/v0.0.4...v0.0.5
+[v0.0.4]: https://github.com/sanko/Parataxis.pm/compare/v0.0.3...v0.0.4
+[v0.0.3]: https://github.com/sanko/Parataxis.pm/compare/v0.0.2...v0.0.3
+[v0.0.2]: https://github.com/sanko/Parataxis.pm/compare/v0.0.1...v0.0.2
+[v0.0.1]: https://github.com/sanko/Parataxis.pm/releases/tag/v0.0.1

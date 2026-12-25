@@ -1,15 +1,15 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async yield fiber nursery run with_timeout];
-use Acme::Parataxis::Local;
-use Acme::Parataxis::Actor;
+use Parataxis qw[async yield fiber nursery run with_timeout];
+use Parataxis::Local;
+use Parataxis::Actor;
 use Test2::V1 -ipP;
 $|++;
 
-# Trace propagation. A Acme::Parataxis::Local created with inherit => 1 has its current value copied from the spawning fiber into the child the moment the child is spawned (a shallow copy; the child then owns it exclusively). Plain Locals keep strict per-fiber isolation.
+# Trace propagation. A Parataxis::Local created with inherit => 1 has its current value copied from the spawning fiber into the child the moment the child is spawned (a shallow copy; the child then owns it exclusively). Plain Locals keep strict per-fiber isolation.
 subtest 'an inherit Local seeds the child before its first read' => sub {
     async {
-        my $trace = Acme::Parataxis::Local->new( inherit => 1 );
+        my $trace = Parataxis::Local->new( inherit => 1 );
         $trace->set('parent-id');
         my $seen;
         my $child = fiber {
@@ -22,7 +22,7 @@ subtest 'an inherit Local seeds the child before its first read' => sub {
 };
 subtest 'child writes never leak back to the parent' => sub {
     async {
-        my $trace = Acme::Parataxis::Local->new( inherit => 1 );
+        my $trace = Parataxis::Local->new( inherit => 1 );
         $trace->set('parent-id');
         my $child = fiber {
             $trace->set('child-write');
@@ -34,7 +34,7 @@ subtest 'child writes never leak back to the parent' => sub {
 };
 subtest 'a plain Local stays strictly isolated' => sub {
     async {
-        my $plain = Acme::Parataxis::Local->new;
+        my $plain = Parataxis::Local->new;
         $plain->set('parent-only');
         my $child = fiber {
             my $v = $plain->get;
@@ -48,7 +48,7 @@ subtest 'a plain Local stays strictly isolated' => sub {
 };
 subtest 'the seed is captured at spawn time, not after' => sub {
     async {
-        my $trace = Acme::Parataxis::Local->new( inherit => 1 );
+        my $trace = Parataxis::Local->new( inherit => 1 );
         $trace->set('before');
         my $seen;
         my $child = fiber {
@@ -62,7 +62,7 @@ subtest 'the seed is captured at spawn time, not after' => sub {
 };
 subtest 'inheritance chains down nested fibers' => sub {
     async {
-        my $trace = Acme::Parataxis::Local->new( inherit => 1 );
+        my $trace = Parataxis::Local->new( inherit => 1 );
         $trace->set('root-id');
         my $grand;
         my $mid = fiber {
@@ -80,7 +80,7 @@ subtest 'inheritance chains down nested fibers' => sub {
 };
 subtest 'values follow nursery children' => sub {
     async {
-        my $trace = Acme::Parataxis::Local->new( inherit => 1 );
+        my $trace = Parataxis::Local->new( inherit => 1 );
         $trace->set('nursery-id');
         my @seen;
         nursery(
@@ -94,9 +94,9 @@ subtest 'values follow nursery children' => sub {
 };
 subtest 'values follow actor fiber birth' => sub {
     async {
-        my $trace = Acme::Parataxis::Local->new( inherit => 1 );
+        my $trace = Parataxis::Local->new( inherit => 1 );
         $trace->set('actor-id');
-        my $actor = Acme::Parataxis::Actor->spawn( sub ( $self, $msg ) { return $trace->get } );
+        my $actor = Parataxis::Actor->spawn( sub ( $self, $msg ) { return $trace->get } );
         my $reply = $actor->ask('ping');
         is $reply->await, 'actor-id', 'the actor mailbox fiber inherited the parent value';
         $actor->stop;
@@ -104,7 +104,7 @@ subtest 'values follow actor fiber birth' => sub {
 };
 subtest 'an unset inherit Local seeds nothing and does not leak defaults' => sub {
     async {
-        my $trace = Acme::Parataxis::Local->new( inherit => 1, default => 'n/a' );
+        my $trace = Parataxis::Local->new( inherit => 1, default => 'n/a' );
         my $child = fiber {
             $trace->set('own');
             return $trace->get;
@@ -116,7 +116,7 @@ subtest 'an unset inherit Local seeds nothing and does not leak defaults' => sub
 };
 subtest 'the spawn wrapper does not disturb spawn-level croaks or results' => sub {
     async {
-        my $trace = Acme::Parataxis::Local->new( inherit => 1 );
+        my $trace = Parataxis::Local->new( inherit => 1 );
         $trace->set('x');
         my $ok = fiber { return 42 };
         is $ok->await, 42, 'an inherited fiber still returns its value';

@@ -1,15 +1,15 @@
 use v5.40;
 use Test2::V1 -ipP;
 use blib;
-use Acme::Parataxis;
+use Parataxis;
 $|++;
 
 # Helper to flush Perl's temporary stack (tmps). Returning an object from XS creates a mortal SV. Even after the Perl variable ($res) is cleared, the mortal reference remains until the current scope exits or FREETMPS is called. Calling a simple fiber forces an ENTER/LEAVE cycle.
 sub flush_stack {
-    Acme::Parataxis->new( code => sub {1} )->call();
+    Parataxis->new( code => sub {1} )->call();
 }
 subtest 'Multiple Complex Arguments' => sub {
-    my $fiber = Acme::Parataxis->new(
+    my $fiber = Parataxis->new(
         code => sub ( $hash, $array, $scalar ) {
             is ref $hash,   'HASH',  'Arg 1 is HASH';
             is ref $array,  'ARRAY', 'Arg 2 is ARRAY';
@@ -25,7 +25,7 @@ subtest 'Multiple Complex Arguments' => sub {
 };
 subtest 'Deeply Nested Structure' => sub {
     my $deep  = { level1 => { level2 => [ { val => 42 }, { val => 43 } ] } };
-    my $fiber = Acme::Parataxis->new(
+    my $fiber = Parataxis->new(
         code => sub ($data) {
             return $data->{level1}{level2}[1];
         }
@@ -34,7 +34,7 @@ subtest 'Deeply Nested Structure' => sub {
     is $res, { val => 43 }, 'Extracted data from deep structure correctly';
 };
 subtest 'Return Hash Reference' => sub {
-    my $fiber = Acme::Parataxis->new(
+    my $fiber = Parataxis->new(
         code => sub {
             return { key => 'value', nested => [ 1, 2, 3 ] };
         }
@@ -46,9 +46,9 @@ subtest 'Return Hash Reference' => sub {
     ok $fiber->is_done, 'Fiber finished';
 };
 subtest 'Yield and Resume with Complex Data' => sub {
-    my $fiber = Acme::Parataxis->new(
+    my $fiber = Parataxis->new(
         code => sub {
-            my $input = Acme::Parataxis->yield( { status => 'waiting' } );
+            my $input = Parataxis->yield( { status => 'waiting' } );
             is ref $input, 'ARRAY', 'Received an ARRAY reference via yield';
             return { received => $input };
         }
@@ -78,7 +78,7 @@ subtest 'Objects with Destructors' => sub {
     subtest 'Passing object into fiber' => sub {
         {
             my $obj   = Local::Destructor->new('A');
-            my $fiber = Acme::Parataxis->new(
+            my $fiber = Parataxis->new(
                 code => sub ($o) {
                     isa_ok $o, ['Local::Destructor'], 'Fiber returned object';
                     return 'OK';
@@ -95,7 +95,7 @@ subtest 'Objects with Destructors' => sub {
     subtest 'Returning object from fiber' => sub {
         my $res;
         {
-            my $fiber = Acme::Parataxis->new( code => sub { Local::Destructor->new('B') } );
+            my $fiber = Parataxis->new( code => sub { Local::Destructor->new('B') } );
             $res = $fiber->call();
             isa_ok $res, ['Local::Destructor'], 'Fiber returned object';
 

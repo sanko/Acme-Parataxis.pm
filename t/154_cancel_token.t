@@ -1,11 +1,11 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber yield await_sleep];
-use Acme::Parataxis::Semaphore;
-use Acme::Parataxis::Signal;
-use Acme::Parataxis::Channel;
-use Acme::Parataxis::CancellationToken;
-use Acme::Parataxis::Future;
+use Parataxis qw[async fiber yield await_sleep];
+use Parataxis::Semaphore;
+use Parataxis::Signal;
+use Parataxis::Channel;
+use Parataxis::CancellationToken;
+use Parataxis::Future;
 use Test2::V1 -ipP;
 use experimental 'class';
 $|++;
@@ -18,26 +18,26 @@ class Local::Txn {
 }
 
 sub wait_sem ( $s = undef ) {
-    $s //= Acme::Parataxis::Semaphore->new( count => 0 );
+    $s //= Parataxis::Semaphore->new( count => 0 );
     $s->down;
 }
 subtest 'register/unregister bookkeeping' => sub {
     async {
-        my $tok = Acme::Parataxis::CancellationToken->new;
-        is $tok->waiters,    0,                            'no waiters to start';
-        is $tok->register,   Acme::Parataxis->current_fid, 'register returns the current fiber id';
-        is $tok->waiters,    1,                            'one waiter after register';
-        is $tok->register,   Acme::Parataxis->current_fid, 're-registering is deduped';
-        is $tok->waiters,    1,                            'still one waiter (deduped)';
-        is $tok->unregister, Acme::Parataxis->current_fid, 'unregister returns the fiber id';
-        is $tok->waiters,    0,                            'no waiters after unregister';
+        my $tok = Parataxis::CancellationToken->new;
+        is $tok->waiters,    0,                      'no waiters to start';
+        is $tok->register,   Parataxis->current_fid, 'register returns the current fiber id';
+        is $tok->waiters,    1,                      'one waiter after register';
+        is $tok->register,   Parataxis->current_fid, 're-registering is deduped';
+        is $tok->waiters,    1,                      'still one waiter (deduped)';
+        is $tok->unregister, Parataxis->current_fid, 'unregister returns the fiber id';
+        is $tok->waiters,    0,                      'no waiters after unregister';
         ok !$tok->cancelled, 'token not cancelled';
     };
 };
 subtest 'cancel wakes a parked fiber with Error::Cancelled' => sub {
-    my $sem = Acme::Parataxis::Semaphore->new( count => 0 );
+    my $sem = Parataxis::Semaphore->new( count => 0 );
     async {
-        my $tok = Acme::Parataxis::CancellationToken->new;
+        my $tok = Parataxis::CancellationToken->new;
         my $w   = fiber {
             $tok->register;
             my $e = dies { wait_sem($sem) };
@@ -48,30 +48,30 @@ subtest 'cancel wakes a parked fiber with Error::Cancelled' => sub {
         is $sem->waiters, 1, 'one fiber parked on the semaphore';
         $tok->cancel;
         my $caught = dies { $w->await };
-        ok $caught,                                                           'cancelled fiber did not return normally';
-        ok ref($caught) && $caught->isa('Acme::Parataxis::Error::Cancelled'), 'await rethrows Error::Cancelled to the parent';
+        ok $caught,                                                     'cancelled fiber did not return normally';
+        ok ref($caught) && $caught->isa('Parataxis::Error::Cancelled'), 'await rethrows Error::Cancelled to the parent';
         is $sem->waiters, 0, 'cancelled waiter was deregistered from the semaphore';
     };
 };
 subtest 'cancel is idempotent' => sub {
     async {
-        my $tok = Acme::Parataxis::CancellationToken->new;
+        my $tok = Parataxis::CancellationToken->new;
         ok $tok->cancel,    'first cancel returns true';
         ok !$tok->cancel,   'second cancel is a no-op';
         ok $tok->cancelled, 'token stays cancelled';
     };
 };
 subtest 'a cancelled token interrupts the next park of a running fiber' => sub {
-    my $sem = Acme::Parataxis::Semaphore->new( count => 0 );
+    my $sem = Parataxis::Semaphore->new( count => 0 );
     my $got = '';
     async {
-        my $tok = Acme::Parataxis::CancellationToken->new;
+        my $tok = Parataxis::CancellationToken->new;
         my $w   = fiber {
             $tok->register;
             $got .= 'A';
             yield;    # running, between parks
             my $e = dies { wait_sem($sem) };
-            $got .= ( $e && ref $e && $e->isa('Acme::Parataxis::Error::Cancelled') ) ? 'B' : 'C';
+            $got .= ( $e && ref $e && $e->isa('Parataxis::Error::Cancelled') ) ? 'B' : 'C';
             $tok->unregister;
             return;    # the fiber survives; only the interrupted wait died
         };
@@ -82,10 +82,10 @@ subtest 'a cancelled token interrupts the next park of a running fiber' => sub {
     is $got, 'AB', 'the next park after cancel throws immediately';
 };
 subtest 'unregister prevents a later cancel' => sub {
-    my $sem = Acme::Parataxis::Semaphore->new( count => 0 );
+    my $sem = Parataxis::Semaphore->new( count => 0 );
     my $got = '';
     async {
-        my $tok = Acme::Parataxis::CancellationToken->new;
+        my $tok = Parataxis::CancellationToken->new;
         my $w   = fiber {
             $tok->register;
             $tok->unregister;
@@ -102,8 +102,8 @@ subtest 'unregister prevents a later cancel' => sub {
 };
 subtest 'error surface: wait_reason and kind' => sub {
     async {
-        my $sem = Acme::Parataxis::Semaphore->new( count => 0 );
-        my $tok = Acme::Parataxis::CancellationToken->new;
+        my $sem = Parataxis::Semaphore->new( count => 0 );
+        my $tok = Parataxis::CancellationToken->new;
         my $w   = fiber {
             $tok->register;
             my $e = dies { wait_sem($sem) };
@@ -114,15 +114,15 @@ subtest 'error surface: wait_reason and kind' => sub {
         yield;
         $tok->cancel;
         my $caught = dies { $w->await };
-        ok ref($caught) && $caught->isa('Acme::Parataxis::Error::Cancelled'), 'Error::Cancelled delivered';
+        ok ref($caught) && $caught->isa('Parataxis::Error::Cancelled'), 'Error::Cancelled delivered';
         is $caught->kind,             'cancelled',      'kind() is "cancelled"';
         is $caught->wait_reason->[0], 'Semaphore down', 'wait_reason names the parked wait';
     };
 };
 subtest 'a cancelled parked fiber does not leave a stale id behind' => sub {
-    my $sem = Acme::Parataxis::Semaphore->new( count => 0 );
+    my $sem = Parataxis::Semaphore->new( count => 0 );
     async {
-        my $tok = Acme::Parataxis::CancellationToken->new;
+        my $tok = Parataxis::CancellationToken->new;
         my $w   = fiber {
             $tok->register;
             my $val = eval { wait_sem($sem) };
@@ -142,9 +142,9 @@ subtest 'a cancelled parked fiber does not leave a stale id behind' => sub {
 };
 subtest 'destructors run while a cancelled wait unwinds' => sub {
     my $trace = '';
-    my $sem   = Acme::Parataxis::Semaphore->new( count => 0 );
+    my $sem   = Parataxis::Semaphore->new( count => 0 );
     async {
-        my $tok = Acme::Parataxis::CancellationToken->new;
+        my $tok = Parataxis::CancellationToken->new;
         my $w   = fiber {
             $tok->register;
             my $tx = Local::Txn->new( out => \$trace, seq => 1 );
@@ -162,10 +162,10 @@ subtest 'destructors run while a cancelled wait unwinds' => sub {
     like $trace, qr/^a1d1/, 'the in-scope destructor ran during the unwind';
 };
 subtest 'channel: blocking getter is cancelled cleanly' => sub {
-    my $ch = Acme::Parataxis::Channel->new( capacity => 1 );
+    my $ch = Parataxis::Channel->new( capacity => 1 );
     my @got;
     async {
-        my $tok = Acme::Parataxis::CancellationToken->new;
+        my $tok = Parataxis::CancellationToken->new;
         my $w   = fiber {
             $tok->register;
             my $e = dies { push @got, $ch->get; () };

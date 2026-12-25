@@ -1,13 +1,13 @@
 use v5.40;
 use Test2::V1 -ipP;
 use blib;
-use Acme::Parataxis;
+use Parataxis;
 $|++;
 #
 subtest 'Direct transfer dance' => sub {
     my ( $p1, $p2 );
     my $log = '';
-    $p1 = Acme::Parataxis->new(
+    $p1 = Parataxis->new(
         code => sub {
             $log .= '1';
             diag 'Fiber 1: Transferring to 2...';
@@ -20,7 +20,7 @@ subtest 'Direct transfer dance' => sub {
             return 'Final 1';
         }
     );
-    $p2 = Acme::Parataxis->new(
+    $p2 = Parataxis->new(
         code => sub {
             $log .= '2';
             diag 'Fiber 2: Transferring back to 1...';
@@ -47,9 +47,9 @@ subtest 'Direct transfer dance' => sub {
 subtest 'Transfer with arguments' => sub {
     my ( $p1, $p2 );
     my @received;
-    $p1 = Acme::Parataxis->new(
+    $p1 = Parataxis->new(
         code => sub {
-            my $val = Acme::Parataxis->yield();
+            my $val = Parataxis->yield();
             push @received, $val;
             diag "Fiber 1: Received $val, transferring 'Apple' to 2...";
             $p2->transfer('Apple');
@@ -57,9 +57,9 @@ subtest 'Transfer with arguments' => sub {
             return 'Finished 1';
         }
     );
-    $p2 = Acme::Parataxis->new(
+    $p2 = Parataxis->new(
         code => sub {
-            my $val = Acme::Parataxis->yield();
+            my $val = Parataxis->yield();
             push @received, $val;
             diag "Fiber 2: Received $val, transferring back to 1...";
             $p1->transfer('Orange');

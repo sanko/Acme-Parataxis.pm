@@ -1,12 +1,12 @@
 # NAME
 
-Acme::Parataxis - Lightweight Cooperative Fibers
+Parataxis - Lightweight Cooperative Fibers
 
 # SYNOPSIS
 
 ```perl
 use v5.40;
-use Acme::Parataxis qw[:all];
+use Parataxis qw[:all];
 $|++;
 async {
     say 'Main task started';
@@ -43,8 +43,8 @@ async {
 
 # DESCRIPTION
 
-`Acme::Parataxis` brings stackful cooperative multitasking (green threads or fibers) and native thread-pool offloading
-to Perl. It combines cooperative multitasking (fibers) with a preemptive native thread pool.
+`Parataxis` brings stackful cooperative multitasking (green threads or fibers) and native thread-pool offloading to
+Perl. It combines cooperative multitasking (fibers) with a preemptive native thread pool.
 
 All Perl code runs within a fiber: a user-space thread of execution with its own C-level execution context and
 independent Perl interpreter stacks (argument, mark, scope, save, and mortal stacks). Unlike preemptive OS threads,
@@ -63,14 +63,14 @@ and cooperative cancellation (`with_timeout`, `with_cancel`).
 
 Higher-level abstractions are separated into dedicated companion classes:
 
-- [Acme::Parataxis::Actor](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3AActor) - Isolated state behind a private fiber with an incoming mailbox.
-- [Acme::Parataxis::Channel](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3AChannel) - Bounded CSP message queues with backpressure and multiplexed `select`.
-- [Acme::Parataxis::Blocking](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3ABlocking) - Offload heavy CPU work to cloned interpreters or forked processes.
-- [Acme::Parataxis::Future](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3AFuture) - Single-assignment asynchronous values and completion hooks.
-- [Acme::Parataxis::Stream](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3AStream) - FRP-style streaming pipelines over bounded channels.
-- [Acme::Parataxis::Sync](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3ASync) - Mutexes, read/write locks, wait groups, barriers, and initializers.
-- [Acme::Parataxis::TVar](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3ATVar) - Software Transactional Memory (STM) with automatic retry on conflict.
-- [Acme::Parataxis::Compat](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3ACompat) - Gevent-style transparent unblocking for legacy `sleep` and `read` calls.
+- [Parataxis::Actor](https://metacpan.org/pod/Parataxis%3A%3AActor) - Isolated state behind a private fiber with an incoming mailbox.
+- [Parataxis::Channel](https://metacpan.org/pod/Parataxis%3A%3AChannel) - Bounded CSP message queues with backpressure and multiplexed `select`.
+- [Parataxis::Blocking](https://metacpan.org/pod/Parataxis%3A%3ABlocking) - Offload heavy CPU work to cloned interpreters or forked processes.
+- [Parataxis::Future](https://metacpan.org/pod/Parataxis%3A%3AFuture) - Single-assignment asynchronous values and completion hooks.
+- [Parataxis::Stream](https://metacpan.org/pod/Parataxis%3A%3AStream) - FRP-style streaming pipelines over bounded channels.
+- [Parataxis::Sync](https://metacpan.org/pod/Parataxis%3A%3ASync) - Mutexes, read/write locks, wait groups, barriers, and initializers.
+- [Parataxis::TVar](https://metacpan.org/pod/Parataxis%3A%3ATVar) - Software Transactional Memory (STM) with automatic retry on conflict.
+- [Parataxis::Compat](https://metacpan.org/pod/Parataxis%3A%3ACompat) - Gevent-style transparent unblocking for legacy `sleep` and `read` calls.
 
 This project was greatly inspired by the concurrency system for the [Wren](https://wren.io/concurrency.html)
 programming language and my own curiosity; I wanted to see how hard it would be to fiddle with perl's core from an FFI
@@ -100,8 +100,8 @@ my $f = fiber {
 };
 ```
 
-Creates and schedules a new fiber. An alias for `spawn()`. Returns the `Acme::Parataxis` fiber object, which
-implements the Future interface (`await`, `result`, `error`, `on_ready`).
+Creates and schedules a new fiber. An alias for `spawn()`. Returns the `Parataxis` fiber object, which implements the
+Future interface (`await`, `result`, `error`, `on_ready`).
 
 ## `await( $target )`
 
@@ -109,9 +109,9 @@ implements the Future interface (`await`, `result`, `error`, `on_ready`).
 my $val = await($fiber_or_future);
 ```
 
-Suspends the current fiber until `$target` completes. `$target` may be an `Acme::Parataxis` fiber, an
-[Acme::Parataxis::Future](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3AFuture), or an [Acme::Parataxis::Monitor](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3AMonitor). Returns the resolution value or rethrows the target's
-death error in the caller.
+Suspends the current fiber until `$target` completes. `$target` may be an `Parataxis` fiber, an
+[Parataxis::Future](https://metacpan.org/pod/Parataxis%3A%3AFuture), or an [Parataxis::Monitor](https://metacpan.org/pod/Parataxis%3A%3AMonitor). Returns the resolution value or rethrows the target's death error in
+the caller.
 
 ## `yield( [@args] )`
 
@@ -158,8 +158,8 @@ my $val = with_timeout( 1000, sub {
 ```
 
 Runs `$code` under a strict deadline. If execution does not complete within `$ms` milliseconds, any parked wait
-aborts and throws [Acme::Parataxis::Error::Timeout](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3AError%3A%3ATimeout). If an optional [Acme::Parataxis::CancellationToken](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3ACancellationToken) is provided,
-cancelling the token interrupts the block early with [Acme::Parataxis::Error::Cancelled](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3AError%3A%3ACancelled).
+aborts and throws [Parataxis::Error::Timeout](https://metacpan.org/pod/Parataxis%3A%3AError%3A%3ATimeout). If an optional [Parataxis::CancellationToken](https://metacpan.org/pod/Parataxis%3A%3ACancellationToken) is provided, cancelling
+the token interrupts the block early with [Parataxis::Error::Cancelled](https://metacpan.org/pod/Parataxis%3A%3AError%3A%3ACancelled).
 
 ## `with_cancel( sub ($token) { ... } )`
 
@@ -185,7 +185,7 @@ nursery( sub ($n) {
 
 Structured concurrency scope. Runs the block, joins every child fiber spawned through `$n->spawn`, and guarantees
 that all children finish before `nursery()` returns. If any child dies, its siblings are immediately cancelled, the
-entire nursery drains, and the primary failure is rethrown as an [Acme::Parataxis::Error::Nursery](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3AError%3A%3ANursery).
+entire nursery drains, and the primary failure is rethrown as an [Parataxis::Error::Nursery](https://metacpan.org/pod/Parataxis%3A%3AError%3A%3ANursery).
 
 ## `wait_all( @futures )`
 
@@ -219,10 +219,10 @@ per item). Preserves input ordering. If any worker throws, in-flight fibers are 
 
 # SCHEDULER & RUNTIME METHODS
 
-## `Acme::Parataxis->run( $code, [%opts] )`
+## `Parataxis->run( $code, [%opts] )`
 
 ```perl
-my $status = Acme::Parataxis->run(
+my $status = Parataxis->run(
     code        => sub { ... },
     virtual     => 0,
     on_shutdown => 1
@@ -234,31 +234,31 @@ Starts the scheduler event loop. Options include:
 - `virtual => 1`
 
     Activates deterministic mock time. Timed waits (`await_sleep`, timeouts, intervals) do not advance real clocks; time
-    is stepped explicitly via `Acme::Parataxis->advance($ms)`.
+    is stepped explicitly via `Parataxis->advance($ms)`.
 
 - `on_shutdown => 1 | $coderef | $token`
 
     Installs graceful shutdown handlers for `SIGINT` and `SIGTERM`. The first signal cancels the run's root token,
     unwinding active fibers. Returns exit code `130` (SIGINT) or `143` (SIGTERM).
 
-## `Acme::Parataxis->stop()`
+## `Parataxis->stop()`
 
 Signals the scheduler to exit its loop once currently runnable fibers yield.
 
-## `Acme::Parataxis->current_fid()`
+## `Parataxis->current_fid()`
 
 Returns the numeric fiber ID of the currently executing fiber, or `-1` from top-level unmanaged code.
 
-## `Acme::Parataxis->by_id( $fid )`
+## `Parataxis->by_id( $fid )`
 
-Returns the live `Acme::Parataxis` fiber object for the given ID, or `undef` if completed or nonexistent.
+Returns the live `Parataxis` fiber object for the given ID, or `undef` if completed or nonexistent.
 
-## `Acme::Parataxis->attach_loop( $loop )`
+## `Parataxis->attach_loop( $loop )`
 
 Attaches an external event loop driver (such as `Mojo::IOLoop` or `IO::Async::Loop`), delegating descriptor readiness
 and timer execution to that loop rather than the native C worker pool.
 
-## `Acme::Parataxis->detach_loop()`
+## `Parataxis->detach_loop()`
 
 Detaches the current event loop driver and reverts to the built-in native thread pool.
 
@@ -267,7 +267,7 @@ Detaches the current event loop driver and reverts to the built-in native thread
 - Cooperative execution
 
     A fiber running a tight synchronous CPU loop (e.g. `1 while 1`) blocks the entire OS thread. Call `yield`
-    periodically to let other fibers run, or offload heavy computation with [Acme::Parataxis::Blocking](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3ABlocking).
+    periodically to let other fibers run, or offload heavy computation with [Parataxis::Blocking](https://metacpan.org/pod/Parataxis%3A%3ABlocking).
 
 - Stack safety
 
@@ -284,9 +284,8 @@ Detaches the current event loop driver and reverts to the built-in native thread
 
 All the examples in `eg/`.
 
-[Acme::Parataxis::Actor](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3AActor), [Acme::Parataxis::Blocking](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3ABlocking), [Acme::Parataxis::Channel](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3AChannel),
-[Acme::Parataxis::CancellationToken](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3ACancellationToken), [Acme::Parataxis::Nursery](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3ANursery), [Acme::Parataxis::Future](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3AFuture),
-[Acme::Parataxis::Stream](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3AStream), [Acme::Parataxis::Sync](https://metacpan.org/pod/Acme%3A%3AParataxis%3A%3ASync)
+[Parataxis::Actor](https://metacpan.org/pod/Parataxis%3A%3AActor), [Parataxis::Blocking](https://metacpan.org/pod/Parataxis%3A%3ABlocking), [Parataxis::Channel](https://metacpan.org/pod/Parataxis%3A%3AChannel), [Parataxis::CancellationToken](https://metacpan.org/pod/Parataxis%3A%3ACancellationToken),
+[Parataxis::Nursery](https://metacpan.org/pod/Parataxis%3A%3ANursery), [Parataxis::Future](https://metacpan.org/pod/Parataxis%3A%3AFuture), [Parataxis::Stream](https://metacpan.org/pod/Parataxis%3A%3AStream), [Parataxis::Sync](https://metacpan.org/pod/Parataxis%3A%3ASync)
 
 # AUTHOR
 

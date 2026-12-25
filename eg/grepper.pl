@@ -1,8 +1,8 @@
 use v5.40;
 use blib;
 $|++;
-use Acme::Parataxis qw[:all];
-use Acme::Parataxis::Channel;
+use Parataxis qw[:all];
+use Parataxis::Channel;
 
 # A bounded-memory concurrent grepper, in the spirit of ripgrep, built on
 # fibers. This is the case fibers exist for: one process, shared state, and
@@ -135,8 +135,8 @@ my ( $files_scanned, $bytes_scanned, $matches, $printed ) = ( 0, 0, 0, 0 );
 run(
     sub {
         say "parataxis grepper: /$pattern/ over " . join( ', ', @roots ) . " with $CONCURRENCY worker fibers (Ctrl-C to stop early)";
-        my $work    = Acme::Parataxis::Channel->new( capacity => $CONCURRENCY );
-        my $hits    = Acme::Parataxis::Channel->new( capacity => 4096 );
+        my $work    = Parataxis::Channel->new( capacity => $CONCURRENCY );
+        my $hits    = Parataxis::Channel->new( capacity => 4096 );
         my @workers = map {
             spawn( sub { worker( $work, $hits ) } )
         } 1 .. $CONCURRENCY;

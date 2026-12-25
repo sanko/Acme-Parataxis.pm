@@ -3,9 +3,9 @@ use blib;
 use Test2::V1 -ipP;
 use Config;
 use IO::Socket::INET;
-use Acme::Parataxis qw[run fiber await_sleep];
+use Parataxis qw[run fiber await_sleep];
 
-# Deferred so skip_all below can run before perl tries to load threads on a perl that has no thread support. threads->create itself is the "spawn a cloned interpreter" primitive that spawn_blocking wraps; the corruption it demonstrates is in the clone, not in Blocking's marshalling, so this test never has to load Acme::Parataxis::Blocking at all.
+# Deferred so skip_all below can run before perl tries to load threads on a perl that has no thread support. threads->create itself is the "spawn a cloned interpreter" primitive that spawn_blocking wraps; the corruption it demonstrates is in the clone, not in Blocking's marshalling, so this test never has to load Parataxis::Blocking at all.
 my $CAN_CLONE = ( defined $Config{useithreads} && $Config{useithreads} eq 'define' ) && eval {
     require threads;
     require threads::shared;
@@ -16,7 +16,7 @@ skip_all 'cloning a scheduled interpreter requires an ithreads perl', 1 unless $
 # Transparent unblocking has to be installed before the test bodies below are compiled, or their read()/sysread()
 # calls would bind to the raw builtins and the whole point of the test disappears. Top level (fid -1) delegates to
 # CORE::, so this INSTALLED prefix pollutes nothing by itself.
-BEGIN { Acme::Parataxis->enable_transparent_unblocking }
+BEGIN { Parataxis->enable_transparent_unblocking }
 $|++;
 my $PAYLOAD_MB = do {
     ( defined $ENV{PARATAXIS_SB_PAYLOAD_MB} && $ENV{PARATAXIS_SB_PAYLOAD_MB} =~ /\A[1-9][0-9]*\z/ ) ? int( $ENV{PARATAXIS_SB_PAYLOAD_MB} ) : 4;

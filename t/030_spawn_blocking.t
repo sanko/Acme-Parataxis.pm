@@ -3,8 +3,8 @@ use Test2::V1 -ipP;
 use blib;
 use Config;
 skip_all 'spawn_blocking requires a threaded perl (useithreads)', 1 if !( defined $Config{useithreads} && $Config{useithreads} eq 'define' );
-use Acme::Parataxis           qw[run fiber await_sleep with_timeout];
-use Acme::Parataxis::Blocking qw[spawn_blocking set_max_blocking_threads max_blocking_threads];
+use Parataxis           qw[run fiber await_sleep with_timeout];
+use Parataxis::Blocking qw[spawn_blocking set_max_blocking_threads max_blocking_threads];
 
 # Compile-time `use threads;` would abort this file on a non-ithreads perl before the skip_all above could run, so
 # defer both to `use if` (no-op when useithreads is undefined). The compile-time import still installs share()'s ref
@@ -24,7 +24,7 @@ sub burn ($ms) {
 
 # Card 20: spawn_blocking(sub { ... }) runs a CPU-bound closure on a dedicated background Perl interpreter (a real
 # ithread, cloned with threads->create) and marshals the result back through a shared queue as a normal
-# Acme::Parataxis::Future, so the cooperative fibers keep running while the closure churns and the future composes
+# Parataxis::Future, so the cooperative fibers keep running while the closure churns and the future composes
 # with await / with_timeout / cancellation exactly like any other. The concurrency cap (default 4, PARATAXIS_SB_THREADS)
 # is set here to 2 before any use; the bound is a Semaphore, so excess callers park their fiber until a slot frees.
 my $cap = set_max_blocking_threads(2);
@@ -42,17 +42,17 @@ subtest 'spawn_blocking basics: caller keeps running, result via a normal Future
         }
     );
     is $rv, 42, 'awaiting the Future yields the closure return value';
-    ok $did_run,                             'another fiber ran to completion while the blocking closure was in flight';
-    ok $fut->isa('Acme::Parataxis::Future'), 'spawn_blocking returns an Acme::Parataxis::Future';
-    ok $fut->is_ready,                       'the future is ready after its await';
+    ok $did_run,                       'another fiber ran to completion while the blocking closure was in flight';
+    ok $fut->isa('Parataxis::Future'), 'spawn_blocking returns an Parataxis::Future';
+    ok $fut->is_ready,                 'the future is ready after its await';
     is $fut->result, 42, 'result() rereads the value after completion';
     my $cls = run(
         sub {
-            my $f = Acme::Parataxis::Blocking->spawn_blocking( sub {5} );
+            my $f = Parataxis::Blocking->spawn_blocking( sub {5} );
             return $f->await;
         }
     );
-    is $cls, 5, 'the class-method form (Acme::Parataxis::Blocking->spawn_blocking) works';
+    is $cls, 5, 'the class-method form (Parataxis::Blocking->spawn_blocking) works';
 };
 subtest 'spawn_blocking marshalling: args, structured results' => sub {
     my $rv = run(
@@ -172,7 +172,7 @@ subtest 'spawn_blocking under an attached event-loop driver' => sub {
     plan skip_all => 'Mojo::IOLoop not installed' unless eval { require Mojo::IOLoop; 1 };
     my $rv;
     my $did_run = 0;
-    Acme::Parataxis->attach_loop( Mojo::IOLoop->new );
+    Parataxis->attach_loop( Mojo::IOLoop->new );
     $rv = run(
         sub {
             my $f = spawn_blocking( sub { burn 150; 'loop-result' } );
@@ -180,7 +180,7 @@ subtest 'spawn_blocking under an attached event-loop driver' => sub {
             return $f->await;
         }
     );
-    Acme::Parataxis->detach_loop;
+    Parataxis->detach_loop;
     is $rv, 'loop-result', 'the result arrived with the harvester riding the loop timers';
     ok $did_run, 'fibers still cooperated under the driver while the closure ran';
 };

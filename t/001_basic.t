@@ -1,18 +1,18 @@
 use v5.40;
 use blib;
-use Acme::Parataxis;
+use Parataxis;
 use Test2::V1 -ipP;
 $|++;
 #
-diag '$Acme::Parataxis::VERSION = ' . $Acme::Parataxis::VERSION;
+diag '$Parataxis::VERSION = ' . $Parataxis::VERSION;
 subtest 'Asymmetric Coroutines' => sub {
-    diag 'Creating a new Acme::Parataxis object (Fiber)...';
-    my $f = Acme::Parataxis->new(
+    diag 'Creating a new Parataxis object (Fiber)...';
+    my $f = Parataxis->new(
         code => sub ($name) {
             diag "Inside fiber. Hello, $name!";
             is $name, 'Alice', 'Received arg';
             diag 'Yielding back to parent...';
-            my $val = Acme::Parataxis->yield( 'Hello ' . $name );
+            my $val = Parataxis->yield( 'Hello ' . $name );
             diag "Resumed in fiber. Received: $val";
             is $val, 'Bob', 'Received resume arg';
             return 'Goodbye ' . $name;

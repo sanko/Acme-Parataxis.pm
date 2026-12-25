@@ -1,17 +1,17 @@
 use v5.40;
 use Test2::V1 -ipP;
 use blib;
-use Acme::Parataxis;
+use Parataxis;
 use HTTP::Tiny;
 use IO::Socket::INET;
 use Time::HiRes qw[time];
 use POSIX       ();
 #
-package Acme::Parataxis::Test::MockPoolHTTP {
+package Parataxis::Test::MockPoolHTTP {
     use parent 'HTTP::Tiny';
 
     sub _open_handle ( $self, $request, $scheme, $host, $port, $peer ) {
-        my $handle = Acme::Parataxis::Test::MockPoolHTTP::Handle->new(
+        my $handle = Parataxis::Test::MockPoolHTTP::Handle->new(
             timeout            => $self->{timeout},
             SSL_options        => $self->{SSL_options},
             verify_SSL         => $self->{verify_SSL},
@@ -41,7 +41,7 @@ package Acme::Parataxis::Test::MockPoolHTTP {
     }
 }
 
-package Acme::Parataxis::Test::MockPoolHTTP::Handle {
+package Parataxis::Test::MockPoolHTTP::Handle {
     use parent -norequire, 'HTTP::Tiny::Handle';
 
     sub _do_timeout( $self, $type, $timeout = $self->{timeout} // 60 ) {
@@ -53,27 +53,27 @@ package Acme::Parataxis::Test::MockPoolHTTP::Handle {
                 return 0 if $elapsed > $timeout;
                 my $wait = ( $timeout - $elapsed ) > 0.5 ? 0.5 : ( $timeout - $elapsed );
                 if ( $type eq 'read' ) {
-                    Acme::Parataxis->await_read( $self->{fh}, int( $wait * 1000 ) );
+                    Parataxis->await_read( $self->{fh}, int( $wait * 1000 ) );
                 }
                 else {
-                    Acme::Parataxis->await_write( $self->{fh}, int( $wait * 1000 ) );
+                    Parataxis->await_write( $self->{fh}, int( $wait * 1000 ) );
                 }
             }
         }
         return $self->SUPER::_do_timeout( $type, 0 );
     }
 }
-Acme::Parataxis::run(
+Parataxis::run(
     sub {
         # Start a mock HTTP server in a fiber
         my $listener = IO::Socket::INET->new( LocalAddr => '127.0.0.1', Listen => 10, Reuse => 1, Blocking => 0 ) or
             die 'Could not create listener: ' . $!;
         my $server_port = $listener->sockport;
         diag "Mock server listening on port $server_port";
-        Acme::Parataxis->spawn(
+        Parataxis->spawn(
             sub {
                 while (1) {
-                    Acme::Parataxis->await_read( $listener, 1000 );
+                    Parataxis->await_read( $listener, 1000 );
                     while ( my $client = $listener->accept() ) {
                         $client->blocking(0);
                         my $response = <<~'EOF';
@@ -87,7 +87,7 @@ Acme::Parataxis::run(
                         my $offset = 0;
                         my $len    = length($response);
                         while ( $offset < $len ) {
-                            Acme::Parataxis->await_write( $client, 1000 );
+                            Parataxis->await_write( $client, 1000 );
                             my $written = syswrite( $client, $response, $len - $offset, $offset );
                             if ( defined $written ) {
                                 $offset += $written;
@@ -104,7 +104,7 @@ Acme::Parataxis::run(
         );
 
         # Testing reentrancy: Use a SINGLE HTTP::Tiny object across multiple concurrent fibers
-        my $http     = Acme::Parataxis::Test::MockPoolHTTP->new( timeout => 5, verify_SSL => 0 );
+        my $http     = Parataxis::Test::MockPoolHTTP->new( timeout => 5, verify_SSL => 0 );
         my $url_base = "http://127.0.0.1:$server_port/";
         my @queue    = ($url_base) x 10;
         my @results;
@@ -113,7 +113,7 @@ Acme::Parataxis::run(
         diag "Main: Starting worker pool with $worker_count fibers to process " . scalar(@queue) . " requests...";
 
         for my $w_id ( 1 .. $worker_count ) {
-            push @workers, Acme::Parataxis->spawn(
+            push @workers, Parataxis->spawn(
                 sub {
                     while (1) {
                         my $url = shift @queue;
@@ -138,7 +138,7 @@ Acme::Parataxis::run(
             is $res->{content}, 'HI', 'Request ' . ( $i + 1 ) . ' content is correct';
         }
         $listener->close();
-        Acme::Parataxis::stop();
+        Parataxis::stop();
     }
 );
 #

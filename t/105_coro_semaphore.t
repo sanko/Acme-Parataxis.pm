@@ -1,14 +1,14 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber yield];
-use Acme::Parataxis::Semaphore;
+use Parataxis qw[async fiber yield];
+use Parataxis::Semaphore;
 use Test2::V1 -ipP;
 $|++;
 #
-sub wait_for_drain { yield while Acme::Parataxis::get_live_fiber_count() > 1 }
+sub wait_for_drain { yield while Parataxis::get_live_fiber_count() > 1 }
 subtest 'Counting semaphore (capacity 2, 15 fibers)' => sub {
-    my $sem  = Acme::Parataxis::Semaphore->new( count => 2 );
-    my $gate = Acme::Parataxis::Semaphore->new( count => 0 );
+    my $sem  = Parataxis::Semaphore->new( count => 2 );
+    my $gate = Parataxis::Semaphore->new( count => 0 );
     my ( $conc, $max_conc ) = ( 0, 0 );
     async {
         for ( 1 .. 15 ) {
@@ -32,7 +32,7 @@ subtest 'Counting semaphore (capacity 2, 15 fibers)' => sub {
     is $sem->waiters, 0, 'no fibers left blocked';
 };
 subtest 'Semaphore blocks until released (single fiber)' => sub {
-    my $sem  = Acme::Parataxis::Semaphore->new( count => 0 );
+    my $sem  = Parataxis::Semaphore->new( count => 0 );
     my $done = 0;
     async {
         my $t = fiber { $sem->down; $done++ };
@@ -44,13 +44,13 @@ subtest 'Semaphore blocks until released (single fiber)' => sub {
     };
 };
 subtest 'try never blocks' => sub {
-    my $sem = Acme::Parataxis::Semaphore->new( count => 1 );
+    my $sem = Parataxis::Semaphore->new( count => 1 );
     ok $sem->try,  'try succeeds while a permit is available';
     ok !$sem->try, 'try fails once no permit remains';
     is $sem->count, 0, 'count reflects the try';
 };
 subtest 'adjust wakes one waiter per permit' => sub {
-    my $sem = Acme::Parataxis::Semaphore->new( count => 0 );
+    my $sem = Parataxis::Semaphore->new( count => 0 );
     my @done;
     async {
         fiber { $sem->down; push @done, 'a' };
@@ -67,7 +67,7 @@ subtest 'adjust wakes one waiter per permit' => sub {
     };
 };
 subtest 'wait returns without consuming a permit' => sub {
-    my $sem = Acme::Parataxis::Semaphore->new( count => 1 );
+    my $sem = Parataxis::Semaphore->new( count => 1 );
     my $result;
     async {
         fiber {

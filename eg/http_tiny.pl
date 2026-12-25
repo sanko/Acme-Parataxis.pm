@@ -1,6 +1,6 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[:all];
+use Parataxis qw[:all];
 use IO::Socket::INET;
 use POSIX       ();
 use Socket      qw[SHUT_WR];
@@ -39,8 +39,8 @@ package My::HTTP {
 #
 package My::HTTP::Handle {
     use parent -norequire, 'HTTP::Tiny::Handle';
-    use Time::HiRes     qw[time];
-    use Acme::Parataxis qw[await_read await_write];
+    use Time::HiRes qw[time];
+    use Parataxis   qw[await_read await_write];
 
     sub _do_timeout ( $self, $type, $timeout //= $self->{timeout} // 60 ) {
         if ( $self->{fh} ) {

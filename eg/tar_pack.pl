@@ -19,13 +19,13 @@
 #
 # Run it: perl -Mblib eg/tar_pack.pl [files] [bytes-per-file]
 #
-# Section 4 needs Acme::Parataxis::Blocking and a threaded perl. Without them it prints why and stops.
+# Section 4 needs Parataxis::Blocking and a threaded perl. Without them it prints why and stops.
 use v5.40;
 use blib;
 $|++;
-use Acme::Parataxis qw[:all];
-use Acme::Parataxis::CancellationToken;
-use Acme::Parataxis::Semaphore;
+use Parataxis qw[:all];
+use Parataxis::CancellationToken;
+use Parataxis::Semaphore;
 use Archive::Tar ();
 use Config;
 use Digest::SHA ();
@@ -207,7 +207,7 @@ sub build_incompressible ( $path, $bytes ) {
 
 # A token that a signal handler can reach, and a way to fire one without needing a real terminal.
 sub token_for_signal {
-    my $tok = Acme::Parataxis::CancellationToken->new( kind => 'cancel' );
+    my $tok = Parataxis::CancellationToken->new( kind => 'cancel' );
     $SIG{INT} = sub { $tok->cancel };
     return $tok;
 }
@@ -229,7 +229,7 @@ say '';
 # The happy path, and the boundary you are choosing.
 my @expected;
 my $t0 = Time::HiRes::time();
-Acme::Parataxis::run(
+Parataxis::run(
     sub {
         my $out = File::Spec->catfile( "$TREE", 'ok.tar.gz' );
         build_archive( $out, \@paths, \@expected );
@@ -259,7 +259,7 @@ say '';
     my $fire_at = 8;    # the 9th chunk boundary of the 3rd file
     my ( $seen, $where, $err ) = ( 0, q{}, q{} );
     my $out = File::Spec->catfile( "$TREE", 'cancelled.tar.gz' );
-    Acme::Parataxis::run(
+    Parataxis::run(
         sub {
             eval {
                 # 0 means "no deadline" - this scope exists only to register the fiber with $tok, so
@@ -395,7 +395,7 @@ say '';
     say '';
     my $tmp = File::Spec->catfile( "$TREE", 'staged.tar.gz' );
     my @junk;
-    Acme::Parataxis::run( sub { build_archive( $tmp, \@paths, \@junk ) } );
+    Parataxis::run( sub { build_archive( $tmp, \@paths, \@junk ) } );
     show_entries( [ verify_archive($tmp) ], \@junk, 'staged, then read back' );
     rename( $tmp, $ok_path ) or die "rename: $!";
     printf "  %-34s %s\n", 'published by rename()', ( -e $tmp ? 'FAILED - staging file still present' : 'yes, staging file is gone' );
@@ -412,9 +412,9 @@ say '4. The same build on a thread.';
 say '';
 my $ithreads = ( defined $Config{useithreads} && $Config{useithreads} eq 'define' ) ? 1 : 0;
 $ithreads = 0 if $^O eq 'MSWin32';
-my $have_blocking = eval { require Acme::Parataxis::Blocking; 1 } ? 1 : 0;
+my $have_blocking = eval { require Parataxis::Blocking; 1 } ? 1 : 0;
 if ( $have_blocking && $ithreads ) {
-    require Acme::Parataxis::Blocking;
+    require Parataxis::Blocking;
     require Compress::Zlib;
     my $big  = build_incompressible( File::Spec->catfile( "$TREE", 'raw.bin' ), 12 * 1_048_576 );
     my $out  = File::Spec->catfile( "$TREE", 'streamed.gz' );
@@ -428,9 +428,9 @@ if ( $have_blocking && $ithreads ) {
     my ( $at, $then, $settled, $grew, $await_result, $await_died, $err );
     my $watch_ms = 2_000;
     my $t0       = Time::HiRes::time();
-    Acme::Parataxis::run(
+    Parataxis::run(
         sub {
-            my $fut = Acme::Parataxis::Blocking::spawn_blocking( \&gzip_stream, $big, $out, $CHUNK );
+            my $fut = Parataxis::Blocking::spawn_blocking( \&gzip_stream, $big, $out, $CHUNK );
 
             # Sequence, and the reason for it. The thread needs roughly 10ms to clone an interpreter
             # before it touches anything, and the job takes a few hundred ms, so a sleep in between
@@ -504,7 +504,7 @@ if ( $have_blocking && $ithreads ) {
     }
 }
 else {
-    say '  The bundled Acme::Parataxis::Blocking module, which provides spawn_blocking, is not';
+    say '  The bundled Parataxis::Blocking module, which provides spawn_blocking, is not';
     say '  available here, so the build stays on this thread:';
     printf "    %-38s %s\n", 'Blocking installed:',        ( $have_blocking               ? 'yes'                            : 'no' );
     printf "    %-38s %s\n", 'an ithreads perl to clone:', ( $ithreads                    ? 'yes'                            : 'no' );

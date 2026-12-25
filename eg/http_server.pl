@@ -1,7 +1,7 @@
 use v5.40;
 use blib;
 $|++;
-use Acme::Parataxis qw[:all];
+use Parataxis qw[:all];
 use IO::Socket::INET;
 use Time::HiRes qw[time];
 
@@ -165,7 +165,7 @@ sub client_worker ( $port, $n ) {
     }
     return $ok;
 }
-Acme::Parataxis::run(
+Parataxis::run(
     sub {
         my $listener = IO::Socket::INET->new( LocalHost => '127.0.0.1', LocalPort => 0, Proto => 'tcp', Listen => 64, Reuse => 1 ) or
             die "cannot listen: $!";

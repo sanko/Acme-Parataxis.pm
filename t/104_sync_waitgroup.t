@@ -1,11 +1,11 @@
 use v5.40;
 use blib;
-use Acme::Parataxis qw[async fiber await_sleep with_timeout];
-use Acme::Parataxis::Sync::WaitGroup;
+use Parataxis qw[async fiber await_sleep with_timeout];
+use Parataxis::Sync::WaitGroup;
 use Test2::V1 -ipP;
 $|++;
 subtest 'wait blocks until the counter drains' => sub {
-    my $wg = Acme::Parataxis::Sync::WaitGroup->new;
+    my $wg = Parataxis::Sync::WaitGroup->new;
     async {
         $wg->add(3);
         my @fs = map {
@@ -20,14 +20,14 @@ subtest 'wait blocks until the counter drains' => sub {
     };
 };
 subtest 'wait returns immediately when the counter is already zero' => sub {
-    my $wg = Acme::Parataxis::Sync::WaitGroup->new;
+    my $wg = Parataxis::Sync::WaitGroup->new;
     async {
         $wg->wait;
         pass 'wait on a zero counter does not park';
     };
 };
 subtest 'a group shared across pool-spawned async jobs' => sub {
-    my $wg  = Acme::Parataxis::Sync::WaitGroup->new;
+    my $wg  = Parataxis::Sync::WaitGroup->new;
     my $in  = 0;
     my $log = '';
     async {
@@ -49,7 +49,7 @@ subtest 'a group shared across pool-spawned async jobs' => sub {
     };
 };
 subtest 'the counter can be topped up before waiting again' => sub {
-    my $wg = Acme::Parataxis::Sync::WaitGroup->new;
+    my $wg = Parataxis::Sync::WaitGroup->new;
     async {
         $wg->add(2);
         fiber { $wg->done }->await;
@@ -62,7 +62,7 @@ subtest 'the counter can be topped up before waiting again' => sub {
     };
 };
 subtest 'abuse: over-done and non-integer adds croak' => sub {
-    my $wg = Acme::Parataxis::Sync::WaitGroup->new;
+    my $wg = Parataxis::Sync::WaitGroup->new;
     async {
         like dies { $wg->done }, qr/negative/, 'done() with nothing outstanding croaks';
         $wg->add(1);
@@ -71,7 +71,7 @@ subtest 'abuse: over-done and non-integer adds croak' => sub {
     };
 };
 subtest 'an interrupted wait() unregisters and later waits still work' => sub {
-    my $wg = Acme::Parataxis::Sync::WaitGroup->new;
+    my $wg = Parataxis::Sync::WaitGroup->new;
     my $err;
     async {
         $wg->add(1);    # a unit that will never be done within the timeout
@@ -83,10 +83,10 @@ subtest 'an interrupted wait() unregisters and later waits still work' => sub {
         my $f = fiber { $wg->wait };
         is $f->await, 1, 'a fresh wait lifts normally after the group drained';
     };
-    ok ref($err) && $err->isa('Acme::Parataxis::Error::Timeout'), 'the stuck wait timed out';
+    ok ref($err) && $err->isa('Parataxis::Error::Timeout'), 'the stuck wait timed out';
 };
 subtest 'waits must occur inside a scheduled fiber' => sub {
-    my $wg = Acme::Parataxis::Sync::WaitGroup->new;
+    my $wg = Parataxis::Sync::WaitGroup->new;
     like dies { $wg->wait }, qr/scheduled fiber/, 'wait() croaks outside the scheduler';
 };
 #
