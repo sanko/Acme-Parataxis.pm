@@ -6,7 +6,7 @@ use feature 'class';
 # runs at most one message at a time. spawn() builds and starts it (a class-level factory, since
 # perlclass instances cannot be assembled by hand); the mailbox is created in ADJUST, the fiber
 # and its weak self-capture in _start, so spawn() does the checks and plumbing a factory must.
-class Acme::Parataxis::Actor v0.1.7 {
+class Acme::Parataxis::Actor v0.1.8 {
     use Acme::Parataxis qw[fiber];
     use Acme::Parataxis::Channel;
     use Acme::Parataxis::Future;
@@ -69,7 +69,10 @@ class Acme::Parataxis::Actor v0.1.7 {
                     last if defined $value && ref $value && $value == $STOP;
                     #
                     my $actor = $weak;
-                    last unless defined $actor;    # Handle was dropped by user
+                    if ( !defined $actor ) {
+                        $reply->set_error('actor destroyed before this message was handled!') if defined $reply && !$reply->is_ready;
+                        next;
+                    }
                     my $err = $actor->_dispatch( $reply, $value );
                     if ( defined $err && $srv ) { $crash = $err; last }
                 }
@@ -198,7 +201,7 @@ class Acme::Parataxis::Actor v0.1.7 {
 
     # Hot code swap: atomically replace the handler for *subsequent* messages.
     method swap : prototype($\&) ($new) {
-        croak 'requires a CODE ref' unless builtin::reftype($new) // '' eq 'CODE';
+        croak 'requires a CODE ref' unless ( builtin::reftype($new) // '' ) eq 'CODE';
         croak 'swap(): this actor is no longer running' if $done;
         $code = $new;
         return $self;

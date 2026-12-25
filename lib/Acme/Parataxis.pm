@@ -2,7 +2,7 @@ use v5.40;
 no warnings 'recursion';    # fibers run on separate heap stacks; Perl's C-stack-depth heuristic misfires there
 use experimental qw[class try];
 
-package Acme::Parataxis v0.1.7 {
+package Acme::Parataxis v0.1.8 {
     use Affix qw[affix :types];
     use Config;
     use File::Spec;
@@ -334,9 +334,6 @@ package Acme::Parataxis v0.1.7 {
         my $is_self = _arg_offset( $_[0] );
         my @deposit = ();
         push @deposit, $_[$_] for ( $is_self ? 1 : 0 ) .. $#_;
-        if ( !$is_self && @deposit && !defined $deposit[0] ) {
-            shift @deposit;
-        }
         @_ = ();
         my $result = coro_yield( \@deposit );
         return unless defined $result;
@@ -945,6 +942,7 @@ package Acme::Parataxis v0.1.7 {
             fiber {
                 while (1) {
                     my $job = $jobs->get;
+                    last unless defined $job;
                     my ( $i, $val ) = @$job;
                     last if $i < 0;
                     next if $tok->cancelled;
@@ -956,6 +954,7 @@ package Acme::Parataxis v0.1.7 {
                     if ($map_err) {
                         $first_error //= $map_err;    # the first mapper error wins
                         $tok->cancel;                 # fail fast: siblings stop at their next item boundary
+                        $jobs->shutdown;
                         last;
                     }
                     $results[$i] = $rv;
@@ -970,10 +969,12 @@ package Acme::Parataxis v0.1.7 {
             my $idx       = 0;
             my @envelopes = map { [ $idx++, $_ ] } @items;
             push @envelopes, ( [-1] ) x $concurrency;
-            for my $env (@envelopes) {
+        OUTER_FEED: for my $env (@envelopes) {
                 while ( !$jobs->try_put($env) ) {
+                    last OUTER_FEED if $tok->cancelled;
                     yield;
                 }
+                last OUTER_FEED if $tok->cancelled;
             }
             $wg->done;
         };
@@ -988,6 +989,7 @@ package Acme::Parataxis v0.1.7 {
             # The caller was interrupted while parked (an enclosing nursery/with_timeout): cancel the pool and
             # drain it so no worker outlives the caller, then rethrow the caller's own error.
             $tok->cancel;
+            $jobs->shutdown;
 
             # A separate variable on purpose: $err is the caller's own error and is rethrown below.
             try { $wg->wait } catch ($drain_err) {
@@ -1196,7 +1198,8 @@ package Acme::Parataxis v0.1.7 {
         my $out = 1;
         my $dying;
         my $dereg = sub {
-            $driver->unwatch($fh);
+            if   ( $dir eq 'read' ) { $driver->unwatch_read($fh) }
+            else                    { $driver->unwatch_write($fh) }
             $driver->cancel_timer($timer_id) if defined $timer_id;
             $deadline->unregister            if defined $deadline;
         };
@@ -1513,6 +1516,12 @@ package Acme::Parataxis v0.1.7 {
                     my $res   = $ready[ $i + 1 ];
                     my $fiber = get_fiber_by_id($fid);
                     next unless $fiber;
+                    next if $fiber->[F_IS_DONE];
+                    next unless $fiber->[F_PARKED];
+                    if ( $fiber->[F_QUEUED] ) {
+                        $fiber->[F_QUEUED] = 0;
+                        @SCHEDULER_QUEUE = grep { $_->[F_FID] != $fid } @SCHEDULER_QUEUE;
+                    }
                     _resume_hooks($fiber);
                     my $yield_val = $fiber->call($res);
                     if ( defined $fiber && !$fiber->is_done ) {
@@ -1664,8 +1673,14 @@ package Acme::Parataxis v0.1.7 {
             # The shutdown interrupt makes the run's fibers die with Error::Cancelled, which is the expected, drained
             # outcome of a signal, not a failure: run() reports the conventional interrupted status instead of
             # rethrowing it. Any other error still propagates.
-            if ( defined $run_failure && ref $run_failure && $run_failure->isa('Acme::Parataxis::Error::Cancelled') ) {
-                $run_failure = undef;
+            if ( defined $run_failure && ref $run_failure ) {
+                if ( $run_failure->isa('Acme::Parataxis::Error::Cancelled') ) {
+                    $run_failure = undef;
+                }
+                elsif ( $run_failure->isa('Acme::Parataxis::Error::Nursery') ) {
+                    my @non_cancel = grep { !( ref($_) && $_->isa('Acme::Parataxis::Error::Cancelled') ) } $run_failure->failures;
+                    $run_failure = undef unless @non_cancel;
+                }
             }
             die $run_failure if defined $run_failure;
             return $shutdown_status;
@@ -1736,15 +1751,15 @@ package Acme::Parataxis v0.1.7 {
     }
 
     sub _mark_done ($self) {
-        return if $self->[F_IS_DONE];
-        $self->[F_IS_DONE] = 1;
         if ( defined $self->[F_FID] && $self->[F_FID] >= 0 ) {
             $self->[F_PARKED]     = 0;
             $self->[F_PARK_DEREG] = undef;
             _recall_virtual_timer( $self->[F_FID] );    # a finished fiber must not leave a virtual timer behind
-            delete $FIBER_LOCALS{ refaddr($self) } if %FIBER_LOCALS;
             $self->[F_FID] = -1;
         }
+        delete $FIBER_LOCALS{ refaddr($self) } if %FIBER_LOCALS;
+        return                                 if $self->[F_IS_DONE];
+        $self->[F_IS_DONE] = 1;
     }
 
     sub call ( $self, @args ) {

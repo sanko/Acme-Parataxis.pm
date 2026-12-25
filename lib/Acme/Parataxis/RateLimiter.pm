@@ -2,7 +2,7 @@ use v5.40;
 no warnings 'experimental::class', 'recursion';
 use feature 'class';
 #
-class Acme::Parataxis::RateLimiter v0.1.7 {
+class Acme::Parataxis::RateLimiter v0.1.8 {
     use Carp qw[croak];
     use Time::HiRes     qw[time];
     use Acme::Parataxis qw[fiber];
@@ -71,7 +71,18 @@ class Acme::Parataxis::RateLimiter v0.1.7 {
         croak 'acquire() must be called from inside a scheduled fiber' if $fid < 0;
         croak 'acquire($n) requires a positive integer' unless defined $n && $n =~ /\A[1-9][0-9]*\z/;
         croak 'RateLimiter has been stopped'            unless $running;
-        $bucket->down('RateLimiter acquire') for 1 .. $n;
+        my $taken = 0;
+        try {
+            for ( 1 .. $n ) {
+                last unless $running;
+                $bucket->down('RateLimiter acquire');
+                $taken++;
+            }
+        }
+        catch ($e) {
+            $bucket->adjust($taken) if $taken > 0;
+            die $e;
+        }
         1;
     }
 

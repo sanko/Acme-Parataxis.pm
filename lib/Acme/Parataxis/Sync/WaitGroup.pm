@@ -1,7 +1,7 @@
 use v5.40;
 no warnings qw[experimental::class recursion];
 use feature 'class';
-class Acme::Parataxis::Sync::WaitGroup v0.1.7 : isa(Acme::Parataxis::Sync) {
+class Acme::Parataxis::Sync::WaitGroup v0.1.8 : isa(Acme::Parataxis::Sync) {
     use Acme::Parataxis;
     use Carp qw[croak];
     field $count : reader : param //= 0;    # outstanding jobs; wait() unblocks once this hits zero
@@ -9,9 +9,9 @@ class Acme::Parataxis::Sync::WaitGroup v0.1.7 : isa(Acme::Parataxis::Sync) {
 
     method add ($n) {
         croak 'WaitGroup add() requires an integer' unless defined $n && !ref $n && $n =~ /\A-?\d+\z/;
+        croak 'WaitGroup counter would become negative' if $count + $n < 0;
         $count += $n;
-        croak 'WaitGroup counter would become negative' if $count < 0;
-        $self->_release                                 if $count == 0;
+        $self->_release if $count == 0;
         return 1;
     }
     method done { $self->add(-1) }

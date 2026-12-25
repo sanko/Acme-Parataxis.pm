@@ -103,5 +103,22 @@ for my $spec ( [ A => 'wakeA2' ], [ B => 'wakeB' ], [ C => 'wakeC2' ], [ D => 'w
     is $r->[2], '',          "$name saw no error";
 }
 is Acme::Parataxis::get_live_fiber_count(), $base, 'and every fiber was reaped';
+subtest 're-entrant spawn of an active sub does not clobber parent pad/CvDEPTH' => sub {
+    my $worker;
+    $worker = sub ($n) {
+        my $mine = "depth-$n";
+        if ( $n > 0 ) {
+            my $child = fiber { $worker->( $n - 1 ) };
+            yield();
+            my $res = $child->await;
+            is $mine, "depth-$n", "parent lexical preserved at n=$n";
+            return "$mine/$res";
+        }
+        yield();
+        return $mine;
+    };
+    my $out = async { $worker->(3) };
+    is $out, 'depth-3/depth-2/depth-1/depth-0', 'recursive active CV spawn preserved all pads';
+};
 #
 done_testing;

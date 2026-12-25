@@ -1,7 +1,7 @@
 use v5.40;
 no warnings qw[experimental::class recursion];
 use feature 'class';
-class Acme::Parataxis::Driver v0.1.7 {
+class Acme::Parataxis::Driver v0.1.8 {
     use Carp qw[croak];
     use builtin qw[blessed];
 
@@ -86,12 +86,14 @@ class Acme::Parataxis::Driver v0.1.7 {
     method timer_count () { return scalar( keys %timers ) }
 
     # subclass interface
-    method watch_read( $fh, $cb )  {...}    # call $cb->() when $fh becomes readable
-    method watch_write( $fh, $cb ) {...}    # call $cb->() when $fh becomes writable
-    method unwatch($fh)            {...}    # stop watching $fh (both directions), 0 if nothing was watched
-    method timer( $ms, $cb )       {...}    # call $cb->() after $ms millseconds; returns an opaque id
-    method cancel_timer($id)       {...}    # cancel a pending timer, 0 if unknown/already fired
-    method drive()                 {...}    # run the loop until at least one event fires (may block)
+    method watch_read( $fh, $cb )  {...}                      # call $cb->() when $fh becomes readable
+    method watch_write( $fh, $cb ) {...}                      # call $cb->() when $fh becomes writable
+    method unwatch($fh)            {...}                      # stop watching $fh (both directions), 0 if nothing was watched
+    method unwatch_read($fh)       { $self->unwatch($fh) }    #
+    method unwatch_write($fh)      { $self->unwatch($fh) }    #
+    method timer( $ms, $cb )       {...}                      # call $cb->() after $ms millseconds; returns an opaque id
+    method cancel_timer($id)       {...}                      # cancel a pending timer, 0 if unknown/already fired
+    method drive()                 {...}                      # run the loop until at least one event fires (may block)
 
     # One readiness pass, and the scheduler expects it back promptly -- it only reaches this on the pass where pool jobs
     # are still in flight and nothing is runnable, so a version that waits turns a long driver timer (a with_timeout

@@ -370,8 +370,10 @@ int get_os_thread_id() {
  */
 void pin_to_core(int core_id) {
 #ifdef _WIN32
-    DWORD_PTR mask = (1ULL << core_id);
-    SetThreadAffinityMask(GetCurrentThread(), mask);
+    if (core_id >= 0 && core_id < (int)(sizeof(DWORD_PTR) * 8)) {
+        DWORD_PTR mask = ((DWORD_PTR)1 << core_id);
+        SetThreadAffinityMask(GetCurrentThread(), mask);
+    }
 #elif defined(__linux__) && !defined(__ANDROID__)
     cpu_set_t cpuset;
     CPU_ZERO(&cpuset);
@@ -525,11 +527,12 @@ typedef struct para_fiber_t {
 
     void * owner; /**< PerlInterpreter that allocated this record (arena ownership); NULL never matches */
 
-    int id;          /**< Numeric ID of this fiber */
-    int finished;    /**< Flag: 1 if the fiber has completed its entry_point */
-    int started;     /**< Flag: 1 once the fiber has actually begun running */
-    int parent_id;   /**< ID of the fiber that 'called' this one (asymmetric) */
-    int last_sender; /**< ID of the fiber that last switched control to this one */
+    int id;            /**< Numeric ID of this fiber */
+    int finished;      /**< Flag: 1 if the fiber has completed its entry_point */
+    int started;       /**< Flag: 1 once the fiber has actually begun running */
+    int parent_id;     /**< ID of the fiber that 'called' this one (asymmetric) */
+    int last_sender;   /**< ID of the fiber that last switched control to this one */
+    uint64_t park_seq; /**< Monotonic counter bumped on interrupt to ignore stale C-job wakes */
 
     /* exit() interception. perl's exit() longjmps up the JMPENV chain. The coro_call guard lives on the
      * caller's (parent) stack and is popped after every resume, so a fiber resumed a second time runs with a
@@ -581,6 +584,8 @@ typedef struct {
     int timeout_ms;      /**< Timeout duration for I/O tasks */
     int status;          /**< Current lifecycle state (JOB_*) */
     volatile int recall; /**< Set to 1 when the owner fiber wants an armed sleep abandoned early */
+    int cancelled_wake;  /**< Set to 1 when recalled so drain_jobs skips waking a newer park */
+    uint64_t job_seq;    /**< Owner fiber's park_seq when submitted */
 } job_t;
 
 // Global Registry and State
@@ -624,6 +629,8 @@ static int free_slot_count = 0;
 static para_fiber_t main_context;
 /** @brief ID of the currently executing fiber (-1 for Main) */
 static int current_fiber_id = -1;
+/** @brief Permanent root stackinfo of the main interpreter (fibers stop before walking into it). */
+static PERL_SI * para_main_root_si = NULL;
 /** @brief Exit status requested by exit() inside a fiber.
  *
  * An exit unwinds one stack at a time: the fiber that called exit() records the status on its own record, then
@@ -1063,9 +1070,11 @@ void * worker_thread(void * arg) {
 
     int found_idx =
         -1; /* carried from one job to the next so completion publication and the next claim share a lock window */
-    while (threads_keep_running) {
+    int keep_running = 1;
+    while (keep_running) {
         if (found_idx == -1) {
             LOCK(queue_lock);
+            keep_running = threads_keep_running;
             while (threads_keep_running) {
                 found_idx = take_pending_job_slot();
                 if (found_idx != -1) {
@@ -1076,12 +1085,13 @@ void * worker_thread(void * arg) {
                     break;
                 PARA_COND_WAIT(queue_cond, queue_lock);
             }
+            keep_running = threads_keep_running;
             if (found_idx != -1)
                 busy_thread_count++; /* busy from claim until the job is marked done, all under queue_lock */
             UNLOCK(queue_lock);
         }
 
-        if (found_idx != -1 && threads_keep_running) {
+        if (found_idx != -1 && keep_running) {
             job_t * job = &job_slots[found_idx];
             // ... processing ...
 
@@ -1125,12 +1135,12 @@ void * worker_thread(void * arg) {
                 {
                     LOCK(queue_lock);
                     if (ms > 0 && !job->recall && threads_keep_running) {
-                        /* Timed condition-variable wait instead of quantized polling: the OS sleeps for (almost) the
-                         * whole remainder in one call, so a 1000 ms arm costs ~1000 ms on any platform (the old 4 ms
-                         * quantum inflated Windows sleeps ~4x through the ~15.6 ms system timer tick). The wait
-                         * releases queue_lock, so notifying threads (submit/recall/shutdown) are never blocked by a
-                         * sleeping worker. Recall and shutdown wakes are observed by re-checking the predicate; the
-                         * deadline is fixed, so spurious or broadcast wakeups just re-wait to it. */
+                        /* Timed condition-variable wait instead of quantized polling: the OS sleeps for (almost)
+                         * the whole remainder in one call, so a 1000 ms arm costs ~1000 ms on any platform (the old
+                         * 4 ms quantum inflated Windows sleeps ~4x through the ~15.6 ms system timer tick). The
+                         * wait releases queue_lock, so notifying threads (submit/recall/shutdown) are never blocked
+                         * by a sleeping worker. Recall and shutdown wakes are observed by re-checking the
+                         * predicate; the deadline is fixed, so spurious or broadcast wakeups just re-wait to it. */
 #ifdef _WIN32
                         /* Absolute deadline as ms since boot; unsigned subtraction is wrap-safe. */
                         DWORD deadline = GetTickCount() + (DWORD)ms;
@@ -1158,7 +1168,8 @@ void * worker_thread(void * arg) {
                     recalled = job->recall;
                     UNLOCK(queue_lock);
                 }
-                /* output.i = -1 signals an early recall (interrupted or shutdown); otherwise the full duration elapses.
+                /* output.i = -1 signals an early recall (interrupted or shutdown); otherwise the full duration
+                 * elapses.
                  */
                 job->output.i = (recalled || !threads_keep_running) ? -1 : ms;
             }
@@ -1246,6 +1257,7 @@ void * worker_thread(void * arg) {
                     break;
                 PARA_COND_WAIT(queue_cond, queue_lock);
             }
+            keep_running = threads_keep_running;
             UNLOCK(queue_lock);
             found_idx = next_idx;
         }
@@ -1334,6 +1346,11 @@ DLLEXPORT int submit_c_job(int type, int64_t arg, int timeout_ms) {
         job_slots[idx].timeout_ms = timeout_ms;
         job_slots[idx].status = JOB_NEW;
         job_slots[idx].recall = 0;
+        job_slots[idx].cancelled_wake = 0;
+        job_slots[idx].job_seq =
+            (current_fiber_id >= 0 && current_fiber_id < fiber_capacity && fibers[current_fiber_id])
+            ? fibers[current_fiber_id]->park_seq
+            : 0;
         pending_job_mask[idx >> 6] |= 1ULL << (idx & 63);
         if (type == TASK_SLEEP) {
             sleep_job_mask[idx >> 6] |= 1ULL << (idx & 63);
@@ -1385,14 +1402,20 @@ DLLEXPORT int check_for_completion() {
 /**
  * @brief Returns the number of background jobs not yet reclaimed.
  *
- * Only the main thread touches this counter, so it is a plain read. The scheduler uses it to skip polling entirely when
- * no work is in flight.
+ * Only the main thread touches this counter, so it is a plain read. The scheduler uses it to skip polling entirely
+ * when no work is in flight.
  *
  * @return int Number of outstanding jobs.
  */
 DLLEXPORT int get_outstanding_jobs() { return outstanding_jobs; }
 /** @brief Number of armed short sleeps currently in flight; read by the scheduler to size its poll window. */
-DLLEXPORT int get_short_sleep_jobs() { return short_sleep_jobs; }
+DLLEXPORT int get_short_sleep_jobs() {
+    int n;
+    LOCK(queue_lock);
+    n = short_sleep_jobs;
+    UNLOCK(queue_lock);
+    return n;
+}
 
 /**
  * @brief Recalls (abandons early) every armed TASK_SLEEP job owned by the given fiber.
@@ -1408,6 +1431,8 @@ DLLEXPORT int get_short_sleep_jobs() { return short_sleep_jobs; }
 DLLEXPORT int recall_sleep_jobs_for_fiber(int fid) {
     if (!threads_initialized)
         return 0;
+    if (fid >= 0 && fid < fiber_capacity && fibers[fid])
+        fibers[fid]->park_seq++;
     int count = 0;
     LOCK(queue_lock);
     for (int w = 0; w < JOB_WORD_COUNT; w++) {
@@ -1425,6 +1450,7 @@ DLLEXPORT int recall_sleep_jobs_for_fiber(int fid) {
             if (job_slots[i].status != JOB_NEW && job_slots[i].status != JOB_BUSY)
                 continue;
             job_slots[i].recall = 1;
+            job_slots[i].cancelled_wake = 1;
             count++;
         }
     }
@@ -1488,8 +1514,8 @@ DLLEXPORT void free_job_slot(int idx) {
     outstanding_jobs--;
     UNLOCK(queue_lock);
 
-    /* Release the owner fiber id only once every job it submitted has been reclaimed, and only if the fiber has been
-     * destroyed. This keeps a stale completion from ever waking a newer fiber that reused the same id. */
+    /* Release the owner fiber id only once every job it submitted has been reclaimed, and only if the fiber has
+     * been destroyed. This keeps a stale completion from ever waking a newer fiber that reused the same id. */
     if (owner >= 0 && owner < fiber_capacity && job_refcount[owner] > 0) {
         job_refcount[owner]--;
         if (job_refcount[owner] == 0 && fiber_destroyed[owner]) {
@@ -1627,12 +1653,13 @@ static unsigned long para_diag_swapno = 0;
  * by another fiber lands on, and rewrites, that fiber's @_ and lexicals. The old parked-depth registry reduced how
  * often that happened but could not remove the collision (it is the same bug the real HTTP tests hit).
  *
- * While a fiber is parked, its padlists are detached from their CVs and stored on the fiber; the CV is given a freshly
- * derived padlist for whichever fiber runs next. On resume the fiber's own padlists and depths go back. Every live
- * frame then sees exactly the pad it was executing with, regardless of what other fibers did in the meantime.
+ * While a fiber is parked, its padlists are detached from their CVs and stored on the fiber; the CV is given a
+ * freshly derived padlist for whichever fiber runs next. On resume the fiber's own padlists and depths go back.
+ * Every live frame then sees exactly the pad it was executing with, regardless of what other fibers did in the
+ * meantime.
  *
- * Derived padlists are tracked in a small pointer-keyed table so they can be released when a parked fiber dies or at
- * shutdown. The original padlist of a CV is never entered in the table and is never freed by us.
+ * Derived padlists are tracked in a small pointer-keyed table so they can be released when a parked fiber dies or
+ * at shutdown. The original padlist of a CV is never entered in the table and is never freed by us.
  * -------------------------------------------------------------------------------------------------------------- */
 
 #ifndef newPADLIST
@@ -1810,10 +1837,12 @@ static void para_pad_frames_push(pTHX_ para_fiber_t * c, CV * cv, I32 depth, PAD
     f->cv = cv;
     f->depth = depth;
     f->padlist = pl;
+    if (!PL_dirty)
+        SvREFCNT_inc((SV *)cv);
 }
 
-/* A fiber that is killed while parked never pops its frames. Clear array lexicals in its saved pads so a later fiber
- * cannot observe the dead fiber's `my @x`, then release any padlist we derived for it. */
+/* A fiber that is killed while parked never pops its frames. Clear array lexicals in its saved pads so a later
+ * fiber cannot observe the dead fiber's `my @x`, then release any padlist we derived for it. */
 static void para_pad_frames_release(pTHX_ para_fiber_t * c) {
     if (!c || !c->pad_frames)
         return;
@@ -1832,6 +1861,30 @@ static void para_pad_frames_release(pTHX_ para_fiber_t * c) {
         }
         if (pl && para_padlist_is_derived(aTHX_ pl))
             para_free_derived_padlist(aTHX_ pl);
+        else if (pl && !PL_dirty && f->cv && SvTYPE((SV *)f->cv) == SVt_PVCV) {
+            PADLIST * cur = CvPADLIST(f->cv);
+            if (cur && cur != pl && para_padlist_is_derived(aTHX_ cur)) {
+                I32 live_depth = (I32)CvDEPTH(f->cv);
+                if (live_depth > 0) {
+                    if (live_depth > (I32)PadlistMAX(pl)) {
+                        I32 oldmax = (I32)PadlistMAX(pl);
+                        Renew(PadlistARRAY(pl), live_depth + 1, PAD *);
+                        Zero(PadlistARRAY(pl) + oldmax + 1, live_depth - oldmax, PAD *);
+                        PadlistMAX(pl) = live_depth;
+                    }
+                    for (I32 d = 1; d <= live_depth; d++) {
+                        PAD * tmp = PadlistARRAY(pl)[d];
+                        PadlistARRAY(pl)[d] = (d <= (I32)PadlistMAX(cur)) ? PadlistARRAY(cur)[d] : NULL;
+                        if (d <= (I32)PadlistMAX(cur))
+                            PadlistARRAY(cur)[d] = tmp;
+                    }
+                }
+                CvPADLIST(f->cv) = pl;
+                para_free_derived_padlist(aTHX_ cur);
+            }
+        }
+        if (!PL_dirty && f->cv)
+            SvREFCNT_dec((SV *)f->cv);
     }
     c->pad_frame_count = 0;
 }
@@ -1868,9 +1921,10 @@ static void para_pad_save_si(pTHX_ para_fiber_t * c, PERL_SI * si) {
 static void para_pad_save_context(pTHX_ para_fiber_t * c) {
     if (!c || !c->si)
         return;
-    /* Starts at the current stackinfo and walks si_prev to MAIN. Fiber stackinfos here are linked only through
-     * si_prev, so walking root->si_next would save the wrong stack entirely. */
-    for (PERL_SI * si = c->si; si; si = si->si_prev)
+    /* Stop right before the shared main_context root PERL_SI when saving a non-main fiber, so every fiber swap
+     * does not needlessly walk main's stackinfo. */
+    PERL_SI * stop = (c == &main_context) ? NULL : para_main_root_si;
+    for (PERL_SI * si = c->si; si && si != stop; si = si->si_prev)
         para_pad_save_si(aTHX_ c, si);
 }
 
@@ -1880,16 +1934,42 @@ static void para_pad_restore_context(pTHX_ para_fiber_t * c) {
     for (I32 i = c->pad_frame_count - 1; i >= 0; i--) {
         para_pad_frame_t * f = &c->pad_frames[i];
         PADLIST * current = CvPADLIST(f->cv);
-        if (current && current != f->padlist && para_padlist_is_derived(aTHX_ current))
+        if (current && current != f->padlist && para_padlist_is_derived(aTHX_ current)) {
             para_free_derived_padlist(aTHX_ current);
+            CvPADLIST(f->cv) = f->padlist;
+        }
+        else if (current && current != f->padlist && para_padlist_is_derived(aTHX_ f->padlist)) {
+            /* current is the CV's original Perl-owned PADLIST (at CvDEPTH == 0). Never leak it by overwriting
+             * CvPADLIST with a derived PADLIST: swap the active pad layers [1..depth] into current and free the
+             * derived shell instead so CvPADLIST(cv) returns to Perl's original PADLIST. */
+            PADLIST * derived = f->padlist;
+            if (f->depth > (I32)PadlistMAX(current)) {
+                I32 oldmax = (I32)PadlistMAX(current);
+                Renew(PadlistARRAY(current), f->depth + 1, PAD *);
+                Zero(PadlistARRAY(current) + oldmax + 1, f->depth - oldmax, PAD *);
+                PadlistMAX(current) = f->depth;
+            }
+            for (I32 d = 1; d <= f->depth; d++) {
+                PAD * tmp = PadlistARRAY(current)[d];
+                PadlistARRAY(current)[d] = (d <= (I32)PadlistMAX(derived)) ? PadlistARRAY(derived)[d] : NULL;
+                if (d <= (I32)PadlistMAX(derived))
+                    PadlistARRAY(derived)[d] = tmp;
+            }
+            para_free_derived_padlist(aTHX_ derived);
+        }
+        else {
+            CvPADLIST(f->cv) = f->padlist;
+        }
         PARA_DIAGF("[pad] RESTORE fid=%d cv=%p depth=%d pl=%p current=%p\n",
                    c->id,
                    (void *)f->cv,
                    (int)f->depth,
                    (void *)f->padlist,
                    (void *)current);
-        CvPADLIST(f->cv) = f->padlist;
+
         CvDEPTH(f->cv) = f->depth;
+        if (!PL_dirty && f->cv)
+            SvREFCNT_dec((SV *)f->cv);
     }
     c->pad_frame_count = 0;
 }
@@ -2300,9 +2380,10 @@ static void para_diag_pads(pTHX_ const char * tag, PERL_SI * si) {
 /**
  * @brief Exchanges padlist ownership at every fiber swap.
  *
- * The outgoing fiber donates the CvPADLIST and CvDEPTH of every CV it is currently inside; the incoming fiber gets its
- * own snapshots restored. This is the actual fix for shared-CV re-entrancy: two fibers can never land on the same pad
- * layer, so Perl's `pp_entersub` @_ assertions cannot fire even when both fibers are inside the same compiled sub.
+ * The outgoing fiber donates the CvPADLIST and CvDEPTH of every CV it is currently inside; the incoming fiber gets
+ * its own snapshots restored. This is the actual fix for shared-CV re-entrancy: two fibers can never land on the
+ * same pad layer, so Perl's `pp_entersub` @_ assertions cannot fire even when both fibers are inside the same
+ * compiled sub.
  *
  * @param from The fiber being deposited (its frames become parked).
  * @param to The fiber being resumed.
@@ -2319,8 +2400,8 @@ static void _activate_current_depths(pTHX_ para_fiber_t * from, para_fiber_t * t
 /**
  * @brief Swaps the internal Perl Interpreter state pointers.
  *
- * This is the core of the fiber implementation. It manually saves all global pointers that define the "state" of the
- * Perl virtual machine for the current context and restores them for the target context.
+ * This is the core of the fiber implementation. It manually saves all global pointers that define the "state" of
+ * the Perl virtual machine for the current context and restores them for the target context.
  *
  * @param from Context being paused.
  * @param to Context being resumed.
@@ -2440,9 +2521,9 @@ void swap_perl_state(para_fiber_t * from, para_fiber_t * to) {
 /**
  * @brief Restores a context's saved Perl interpreter state in-place.
  *
- * Loads every saved interpreter global from @p to without performing an OS context switch. Used when a fiber longjmps
- * out of the system (e.g. via exit()) so that the top-level main context's perl-owned stacks are current again before
- * the jump propagates to perl_run/perl_destruct.
+ * Loads every saved interpreter global from @p to without performing an OS context switch. Used when a fiber
+ * longjmps out of the system (e.g. via exit()) so that the top-level main context's perl-owned stacks are current
+ * again before the jump propagates to perl_run/perl_destruct.
  *
  * Unlike swap_perl_state this deliberately leaves PL_top_env alone: the caller manages the jump environment so the
  * rethrow continues past the wrapper that caught the exit.
@@ -2500,9 +2581,9 @@ void restore_perl_state(para_fiber_t * to) {
     else
         PL_curpad = to->curpad;
 
-    /* A longjmp out of a fiber lands here with that fiber's padlists installed and the target's still detached. Restore
-     * them now so the eval that catches the jump sees its own pads and depths. Unlike swap_perl_state there is no point
-     * in saving the outgoing fiber's pads: its C stack is gone, so it has no resumable frames. */
+    /* A longjmp out of a fiber lands here with that fiber's padlists installed and the target's still detached.
+     * Restore them now so the eval that catches the jump sees its own pads and depths. Unlike swap_perl_state there
+     * is no point in saving the outgoing fiber's pads: its C stack is gone, so it has no resumable frames. */
     para_pad_restore_context(aTHX_ to);
 }
 
@@ -2512,18 +2593,18 @@ void restore_perl_state(para_fiber_t * to) {
 /**
  * @brief Allocates a fiber's Perl control stacks.
  *
- * The Mark, Scope, Save and Mortal stacks, plus the Stack Info context stack, are each allocated independently so perl
- * can grow them in place with realloc() when deep recursion or heavy scoping overflows the initial size. A shared block
- * would crash ("realloc(): invalid pointer") the moment perl tried to grow an interior pointer.
+ * The Mark, Scope, Save and Mortal stacks, plus the Stack Info context stack, are each allocated independently so
+ * perl can grow them in place with realloc() when deep recursion or heavy scoping overflows the initial size. A
+ * shared block would crash ("realloc(): invalid pointer") the moment perl tried to grow an interior pointer.
  *
  * @param c The fiber context to initialize.
  */
 static void alloc_perl_stacks(pTHX_ para_fiber_t * c) {
     I32 sz = FIBER_STACK_DEPTH;
 
-    /* Use perl's allocator (Newx/Safefree) so that when perl grows these stacks with Renew()/realloc() it recognizes
-     * them as its own memory. Plain malloc'd memory panics ("realloc ... from wrong pool") in threaded-DEBUGGING perls
-     * that tag allocations per interpreter. */
+    /* Use perl's allocator (Newx/Safefree) so that when perl grows these stacks with Renew()/realloc() it
+     * recognizes them as its own memory. Plain malloc'd memory panics ("realloc ... from wrong pool") in
+     * threaded-DEBUGGING perls that tag allocations per interpreter. */
     PERL_SI * si = NULL;
     PERL_CONTEXT * ctx_stack = NULL;
     Newx(si, 1, PERL_SI);
@@ -2552,8 +2633,8 @@ static void alloc_perl_stacks(pTHX_ para_fiber_t * c) {
         return;
     }
 
-    /* Only the SI header needs zeroing; the control stacks are managed through their own ix/count fields and never read
-     * beyond them. */
+    /* Only the SI header needs zeroing; the control stacks are managed through their own ix/count fields and never
+     * read beyond them. */
     memset(si, 0, sizeof(PERL_SI));
     //
     si->si_cxmax = 64;
@@ -2562,10 +2643,10 @@ static void alloc_perl_stacks(pTHX_ para_fiber_t * c) {
     si->si_cxsubix = -1;
     si->si_type = PERLSI_MAIN;
 
-    /* Link this fiber's stackinfo back to the permanent main stackinfo so that perl's POPSTACK_TO(PL_mainstack) (run on
-     * exit()) can pop out of the fiber and land on the main argument stack. pop_stackinfo panics ("panic: POPSTACK")
-     * and recurses via croak->my_exit if si_prev is NULL. We walk to the root rather than using the immediate current
-     * stackinfo so the chain never dangles after an intermediate fiber is destroyed. */
+    /* Link this fiber's stackinfo back to the permanent main stackinfo so that perl's POPSTACK_TO(PL_mainstack)
+     * (run on exit()) can pop out of the fiber and land on the main argument stack. pop_stackinfo panics ("panic:
+     * POPSTACK") and recurses via croak->my_exit if si_prev is NULL. We walk to the root rather than using the
+     * immediate current stackinfo so the chain never dangles after an intermediate fiber is destroyed. */
     {
         PERL_SI * root = PL_curstackinfo;
         while (root->si_prev)
@@ -2579,9 +2660,9 @@ static void alloc_perl_stacks(pTHX_ para_fiber_t * c) {
 /**
  * @brief Resets a fiber's Perl control stacks back to their initial state.
  *
- * Called when a fiber is destroyed and its memory parked in the reuse cache. The stacks keep whatever size they grew to
- * and are simply re-initialized; resetting the bounds conservatively back to the starting size just means perl grows
- * them again if a new fiber recurses deep.
+ * Called when a fiber is destroyed and its memory parked in the reuse cache. The stacks keep whatever size they
+ * grew to and are simply re-initialized; resetting the bounds conservatively back to the starting size just means
+ * perl grows them again if a new fiber recurses deep.
  *
  * @param c The fiber context to reset.
  */
@@ -2599,9 +2680,9 @@ static void reset_perl_stacks(pTHX_ para_fiber_t * c) {
     }
 
     if (c->curstack) {
-        /* Do NOT av_clear the fiber's argument stack here. Slots below the last-saved stack pointer may already have
-         * been popped and freed during earlier resume/yield cycles, so clearing them would double-decrement live SVs.
-         * The AV is reused verbatim; new pushes overwrite the stale slots before they are ever read. */
+        /* Do NOT av_clear the fiber's argument stack here. Slots below the last-saved stack pointer may already
+         * have been popped and freed during earlier resume/yield cycles, so clearing them would double-decrement
+         * live SVs. The AV is reused verbatim; new pushes overwrite the stale slots before they are ever read. */
         AvARRAY(c->curstack)[0] = &PL_sv_undef;
         AvFILLp(c->curstack) = 0;
     }
@@ -2651,8 +2732,8 @@ static void reset_perl_stacks(pTHX_ para_fiber_t * c) {
 /**
  * @brief Allocates and initializes new Perl stacks for a fiber.
  *
- * Each fiber needs a complete set of independent stacks (Argument, Mark, Scope, Save, Mortal) to function as a separate
- * execution thread. The control stacks share a single allocation block for speed.
+ * Each fiber needs a complete set of independent stacks (Argument, Mark, Scope, Save, Mortal) to function as a
+ * separate execution thread. The control stacks share a single allocation block for speed.
  *
  * @param c The fiber context to initialize.
  */
@@ -2745,9 +2826,9 @@ static OP * parataxis_pp_exit(pTHX) {
     para_fiber_exit_status = (int)anum;
     para_fiber_exit_in_flight = 1;
     /* Never longjmp across fiber stacks. A resumed fiber's JMPENV belongs to its first resume and may be stale, and
-     * the Windows CRT cannot longjmp between CreateFiber stacks at all. Hand control to the main Perl stack instead:
-     * the coro_call post-switch hook below re-enters perl's exit machinery there with the process-wide status, so the
-     * requested code survives any number of nested or resumed fibers. */
+     * the Windows CRT cannot longjmp between CreateFiber stacks at all. Hand control to the main Perl stack
+     * instead: the coro_call post-switch hook below re-enters perl's exit machinery there with the process-wide
+     * status, so the requested code survives any number of nested or resumed fibers. */
     c->finished = 1;
     perform_switch(-1, 0);
     return 0;
@@ -2777,6 +2858,12 @@ DLLEXPORT int init_system() {
     para_fiber_exit_status = 0;
     para_fiber_exit_in_flight = 0;
     main_context.si = PL_curstackinfo;
+    {
+        PERL_SI * root = PL_curstackinfo;
+        while (root && root->si_prev)
+            root = root->si_prev;
+        para_main_root_si = root;
+    }
     main_context.mainstack = PL_mainstack;
     main_context.transfer_data = &PL_sv_undef;
     main_context.id = -1;
@@ -2796,8 +2883,8 @@ DLLEXPORT int init_system() {
     main_context.errors = PL_errors;
     system_initialized = 1;
     /* Route exit() through our fiber-aware handler. Perl dispatches the pp table through per-op pointers
-     * (op->op_ppaddr) captured at compile time, and init_system runs at BEGIN, so every op compiled after this module
-     * loads already points at parataxis_pp_exit. */
+     * (op->op_ppaddr) captured at compile time, and init_system runs at BEGIN, so every op compiled after this
+     * module loads already points at parataxis_pp_exit. */
     if (!parataxis_saved_pp_exit) {
         parataxis_saved_pp_exit = PL_ppaddr[OP_EXIT];
         PL_ppaddr[OP_EXIT] = parataxis_pp_exit;
@@ -2903,8 +2990,8 @@ DLLEXPORT SV * coro_yield(SV * ret_val) {
 /**
  * @brief Entry point function for all new fibers.
  *
- * Sets up the Perl environment (ENTER/SAVETMPS), unpacks arguments, calls the user coderef, handles results/errors, and
- * manages the fiber's completion lifecycle.
+ * Sets up the Perl environment (ENTER/SAVETMPS), unpacks arguments, calls the user coderef, handles results/errors,
+ * and manages the fiber's completion lifecycle.
  *
  * @param c Pointer to the fiber context being started.
  */
@@ -3017,16 +3104,16 @@ PARA_HIDDEN void para_entry_point(para_fiber_t * c) {
                 died = SvTRUE(ERRSV);
             if (died) {
                 av_store(obj, 2, newSVsv(ERRSV));
-                av_store(obj, 5, &PL_sv_yes);
+                av_store(obj, 5, newSViv(1));
             }
             else {
                 if (ret_val != &PL_sv_undef)
                     av_store(obj, 3, SvREFCNT_inc(ret_val));
-                av_store(obj, 5, &PL_sv_yes);
+                av_store(obj, 5, newSViv(1));
             }
             /* F_IS_DONE=1, F_FID=-1: the fiber is finished, so the object is marked done and must not touch the
              * (already recycled) C context from DESTROY/is_done. */
-            av_store(obj, 1, &PL_sv_yes);
+            av_store(obj, 1, newSViv(1));
             SV ** fp = av_fetch(obj, 4, 0);
             if (fp && *fp)
                 sv_setiv(*fp, -1);
@@ -3070,8 +3157,8 @@ static void __attribute__((noinline, used)) posix_entry(int fiber_id) { para_ent
 /*
  * Cygwin's makecontext() restores uc_link instead of returning when it is called while a ucontext is active, so a
  * fiber created from inside another fiber never starts. Build the initial machine context by hand instead: Cygwin
- * x86-64 uses the Microsoft ABI (RCX for the first integer argument, 32-byte home space), and swapcontext() restores
- * RIP/RSP from uc_mcontext. posix_entry is the C entry point; the assembler stub only adapts the ABI.
+ * x86-64 uses the Microsoft ABI (RCX for the first integer argument, 32-byte home space), and swapcontext()
+ * restores RIP/RSP from uc_mcontext. posix_entry is the C entry point; the assembler stub only adapts the ABI.
  */
 static void para_cygwin_return(void) {
     setcontext(&main_context.context);
@@ -3165,8 +3252,8 @@ static pthread_t guard_owner_thread;
  * @brief SIGSEGV handler: reports a genuine fiber C-stack overflow.
  *
  * Runs on the alternate signal stack. A fault in the current fiber's guard page means the fiber used more than
- * FIBER_STACK_SZ of C stack; a clear message is emitted and the default disposition is restored so the process aborts
- * (with a core if enabled). Any other fault is forwarded to the previously installed handler.
+ * FIBER_STACK_SZ of C stack; a clear message is emitted and the default disposition is restored so the process
+ * aborts (with a core if enabled). Any other fault is forwarded to the previously installed handler.
  */
 static void stack_guard_handler(int sig, siginfo_t * si, void * uc) {
     para_fiber_t * c = (current_fiber_id >= 0 && current_fiber_id < fiber_capacity) ? fibers[current_fiber_id] : NULL;
@@ -3212,22 +3299,22 @@ static void stack_guard_handler(int sig, siginfo_t * si, void * uc) {
  * defines MAP_NORESERVE as 0, a legacy no-op the preprocessor sees but that reserves nothing, and its RLIMIT_DATA
  * counts every anonymous mmap at full size. On both, the generous DEFAULT_FIBER_LIMIT would let the very first big
  * spawn explode the process budget; the failing mmap then surfaces as a confusing table-full message. DragonFly has
- * no MAP_NORESERVE but charges only brk/sbrk to RLIMIT_DATA, so it never clamps. GNU/Hurd is the awkward case: it has
- * no MAP_NORESERVE, but RLIMIT_DATA is routinely RLIM_INFINITY (or has an infinite hard limit), so there is no finite
- * budget to divide by even though the Mach task and physical memory cap the mappings well below a tableful. The clamp
- * therefore falls back to HURD_FIBER_CEILING there. Otherwise it raises the soft limit to a finite hard limit when
- * permitted and cuts max_fibers to the number of full frames that actually fit: each frame is the stack plus the
- * per-fiber charge FIBER_CHARGED_OVERHEAD, and four frames stay free as headroom for perl, the tables, the worker pool
- * and the guard handler's alt stack. Keying on the MAP_NORESERVE macro itself would compile this OUT on OpenBSD
- * (defined as 0) and IN on DragonFly (undefined), the exact inversion of the intent, so the guard names the affected
- * platforms directly.
+ * no MAP_NORESERVE but charges only brk/sbrk to RLIMIT_DATA, so it never clamps. GNU/Hurd is the awkward case: it
+ * has no MAP_NORESERVE, but RLIMIT_DATA is routinely RLIM_INFINITY (or has an infinite hard limit), so there is no
+ * finite budget to divide by even though the Mach task and physical memory cap the mappings well below a tableful.
+ * The clamp therefore falls back to HURD_FIBER_CEILING there. Otherwise it raises the soft limit to a finite hard
+ * limit when permitted and cuts max_fibers to the number of full frames that actually fit: each frame is the stack
+ * plus the per-fiber charge FIBER_CHARGED_OVERHEAD, and four frames stay free as headroom for perl, the tables, the
+ * worker pool and the guard handler's alt stack. Keying on the MAP_NORESERVE macro itself would compile this OUT on
+ * OpenBSD (defined as 0) and IN on DragonFly (undefined), the exact inversion of the intent, so the guard names the
+ * affected platforms directly.
  */
 static void rightsize_fiber_limit(void) {
 #ifndef _WIN32
 #if defined(__OpenBSD__) || defined(PARA_GNU_HURD)
     struct rlimit rl;
-    /* Raising a finite soft limit to a finite hard limit is fine. Never raise it to infinity: that destroys the budget
-       we are about to clamp against, and on Hurd there was often no finite budget in the first place. */
+    /* Raising a finite soft limit to a finite hard limit is fine. Never raise it to infinity: that destroys the
+       budget we are about to clamp against, and on Hurd there was often no finite budget in the first place. */
     if (getrlimit(RLIMIT_DATA, &rl) != 0 || rl.rlim_cur == RLIM_INFINITY) {
 #if defined(PARA_GNU_HURD)
         max_fibers = HURD_FIBER_CEILING;
@@ -3290,7 +3377,8 @@ static void install_stack_guard(void) {
 /**
  * @brief Arms the OS-level context for a (possibly recycled) fiber.
  *
- * Installs the entry trampoline on the fiber's stack so that the next context switch resumes the fiber from scratch.
+ * Installs the entry trampoline on the fiber's stack so that the next context switch resumes the fiber from
+ * scratch.
  *
  * @param c The fiber context to arm.
  * @param idx The fiber ID (used by the ucontext makecontext path).
@@ -3303,9 +3391,10 @@ static void arm_fiber_context(para_fiber_t * c, int idx) {
 #if defined(USE_AARCH64_ASM_CORO)
     /*
      * Forge the frame that para_coro_switch will restore. Slots 0 and 11 are saved x19 and x30 respectively: the
-     * switch's final "ret" therefore enters para_trampoline, which copies x19 into x0 and calls para_entry_point(c).
-     * The remaining x19-x30 slots are zero, as are the callee-saved FP registers. FPCR/FPSR are inherited from the
-     * thread arming the fiber so a fiber never starts with a different rounding/exception environment than its parent.
+     * switch's final "ret" therefore enters para_trampoline, which copies x19 into x0 and calls
+     * para_entry_point(c). The remaining x19-x30 slots are zero, as are the callee-saved FP registers. FPCR/FPSR
+     * are inherited from the thread arming the fiber so a fiber never starts with a different rounding/exception
+     * environment than its parent.
      */
     uint64_t * frame = (uint64_t *)((char *)c->stack_p + c->stack_sz);
     uint64_t fpcr = 0, fpsr = 0;
@@ -3424,20 +3513,18 @@ DLLEXPORT int create_fiber(SV * user_code, SV * self_ref) {
 #endif
     }
 
-    /* `owner` stamps which interpreter's arena owns this record, its stacks, and the SVs it references. The C tables
-     * behind threads->create (perl_clone) are process-shared, so a cloned worker inherits the parent's opaque fiber
-     * ids; destroy_coro() refuses a record whose owner is not the current interpreter so a worker's destruct cannot
-     * free memory that belongs to the parent's pool. A recycled record re-binds to whoever is creating now. aTHX is
-     * only a real expression on ithreads builds, where perl_clone (and the whole hazard) can exist at all. */
+    /* `owner` stamps which interpreter's arena owns this record, its stacks, and the SVs it references. The C
+     * tables behind threads->create (perl_clone) are process-shared, so a cloned worker inherits the parent's
+     * opaque fiber ids; destroy_coro() refuses a record whose owner is not the current interpreter so a worker's
+     * destruct cannot free memory that belongs to the parent's pool. A recycled record re-binds to whoever is
+     * creating now. aTHX is only a real expression on ithreads builds, where perl_clone (and the whole hazard) can
+     * exist at all. */
 #ifdef USE_ITHREADS
     c->owner = (void *)aTHX;
 #else
     c->owner = NULL;
 #endif
 
-    /* Reset the coderef's call depth so the fiber starts clean */
-    if (user_code && user_code != &PL_sv_undef)
-        force_depth_zero(user_code);
 
     c->user_cv = user_code;
     if (user_code && user_code != &PL_sv_undef)
@@ -3452,6 +3539,7 @@ DLLEXPORT int create_fiber(SV * user_code, SV * self_ref) {
     c->started = 0;
     c->exit_pending = 0;
     c->exit_status = 0;
+    c->park_seq = 0;
     c->transfer_data = &PL_sv_undef;
     fibers[idx] = c;
 
@@ -3462,7 +3550,8 @@ DLLEXPORT int create_fiber(SV * user_code, SV * self_ref) {
 /**
  * @brief Resumes a fiber (asymmetric call).
  *
- * Suspends the caller and switches execution to the specified fiber. Sets the caller as the 'parent' for future yields.
+ * Suspends the caller and switches execution to the specified fiber. Sets the caller as the 'parent' for future
+ * yields.
  *
  * @param fiber_id Fiber ID to call.
  * @param args Perl SV (usually arrayref) to pass as arguments to the fiber.
@@ -3487,19 +3576,19 @@ DLLEXPORT SV * coro_call(int fiber_id, SV * args) {
     }
     fibers[fiber_id]->parent_id = current_fiber_id;
 
-    /* Guard the fiber run with our own jump environment. When the fiber longjmps out of the system (exit(), or a die
-     * that escapes the body's G_EVAL), perl never pops back into the scheduler: it unwinds the fiber's own contexts and
-     * jumps to the innermost env. That env chain is anchored here, so we can restore the perl state of whoever called
-     * coro_call (perl-owned stacks only) before rethrowing.
+    /* Guard the fiber run with our own jump environment. When the fiber longjmps out of the system (exit(), or a
+     * die that escapes the body's G_EVAL), perl never pops back into the scheduler: it unwinds the fiber's own
+     * contexts and jumps to the innermost env. That env chain is anchored here, so we can restore the perl state of
+     * whoever called coro_call (perl-owned stacks only) before rethrowing.
      *
-     * The caller of this coro_call is the parent fiber (or main, for the top-level call). Restoring the PARENT's perl
-     * state matters: the next env on the chain is the parent's G_EVAL, and its case-2 cleanup runs `my_exit_jump()`
-     * which dounwinds the *current* savestack. If we left main's perl state current here, that dounwind would pop
-     * main's savestack entries (e.g. the scheduler's run_fiber_checked XSUB arena destructors) and perl_run's later
-     * LEAVE loop would free the same arenas a second time -> Affix "free from wrong pool" panic. Restoring the parent's
-     * own state makes the dounwind pop the parent's savestack (freed exactly once there, or leaked harmlessly if the
-     * parent's XSUB scopes were abandoned by the jump). Only the top-level wrapper (parent == main) restores main's
-     * state, so perl_run/perl_destruct finish on the main context. */
+     * The caller of this coro_call is the parent fiber (or main, for the top-level call). Restoring the PARENT's
+     * perl state matters: the next env on the chain is the parent's G_EVAL, and its case-2 cleanup runs
+     * `my_exit_jump()` which dounwinds the *current* savestack. If we left main's perl state current here, that
+     * dounwind would pop main's savestack entries (e.g. the scheduler's run_fiber_checked XSUB arena destructors)
+     * and perl_run's later LEAVE loop would free the same arenas a second time -> Affix "free from wrong pool"
+     * panic. Restoring the parent's own state makes the dounwind pop the parent's savestack (freed exactly once
+     * there, or leaked harmlessly if the parent's XSUB scopes were abandoned by the jump). Only the top-level
+     * wrapper (parent == main) restores main's state, so perl_run/perl_destruct finish on the main context. */
     dJMPENV;
     int volatile ret;
     JMPENV_PUSH(ret);
@@ -3536,9 +3625,9 @@ DLLEXPORT SV * coro_call(int fiber_id, SV * args) {
     if (para_fiber_exit_in_flight && current_fiber_id == -1)
         my_exit((U32)para_fiber_exit_status);
     if (fibers[fiber_id] && fibers[fiber_id]->exit_pending) {
-        /* The fiber's exit() was caught on the fiber stack (see para_entry_point). We are back on the caller's stack,
-         * so perl's exit machinery (which longjmps up the JMPENV chain) is safe here: every env it will hit lives on
-         * this same stack. */
+        /* The fiber's exit() was caught on the fiber stack (see para_entry_point). We are back on the caller's
+         * stack, so perl's exit machinery (which longjmps up the JMPENV chain) is safe here: every env it will hit
+         * lives on this same stack. */
         int exit_status = para_fiber_exit_in_flight ? para_fiber_exit_status : fibers[fiber_id]->exit_status;
         fibers[fiber_id]->exit_pending = 0;
         fibers[fiber_id]->exit_status = 0;
@@ -3563,8 +3652,8 @@ DLLEXPORT SV * coro_call(int fiber_id, SV * args) {
 /**
  * @brief Runs a fiber to its next suspension point and cleans it up.
  *
- * Combines the scheduler's per-fiber work (resume, finish detection and destruction) into a single call so the FFI tax
- * is paid once per fiber instead of four times.
+ * Combines the scheduler's per-fiber work (resume, finish detection and destruction) into a single call so the FFI
+ * tax is paid once per fiber instead of four times.
  *
  * @param fiber_id Fiber to resume.
  * @param args Argument arrayref to pass to the fiber, or NULL for none.
@@ -3606,8 +3695,8 @@ DLLEXPORT int run_fiber_checked(int fiber_id, SV * args) {
  * @brief Creates a fiber object, its C context, and runs it inline.
  *
  * Merges the Perl-side spawn sequence (bless, create_fiber, run_fiber_checked) into a single FFI call. Returns the
- * blessed fiber object with the run status stored at object slot 8 (F_LAST_STATUS): 1 finished, 0 yielded (re-enqueue),
- * 3 yielded 'WAITING', -1 not found.
+ * blessed fiber object with the run status stored at object slot 8 (F_LAST_STATUS): 1 finished, 0 yielded
+ * (re-enqueue), 3 yielded 'WAITING', -1 not found.
  *
  * @param user_code Coderef to run as the fiber body.
  * @param class     Class name to bless the fiber object into.
@@ -3631,20 +3720,21 @@ DLLEXPORT SV * spawn_fiber(SV * user_code, SV * class) {
     if (fid < 0) {
         SvREFCNT_dec(objrv);
         /* Carry the create_fiber error code out: -2 is the policy limit ("table full"), -3 is a failed stack mmap
-         * (address-space / data-segment budget on platforms without MAP_NORESERVE). The caller distinguishes them. */
-        return newSViv(fid);
+         * (address-space / data-segment budget on platforms without MAP_NORESERVE). The caller distinguishes them.
+         */
+        return sv_2mortal(newSViv(fid));
     }
     av_store(obj, 4, newSViv(fid)); /* F_FID */
     int st = run_fiber_checked(fid, &PL_sv_undef);
     av_store(obj, 8, newSViv(st)); /* F_LAST_STATUS */
-    return objrv;
+    return sv_2mortal(objrv);
 }
 
 /**
  * @brief Reclaims all completed background jobs in a single call.
  *
- * Appends fiber_id, result pairs to the supplied array, freeing the job slots as it goes. A flat array avoids one AV,
- * reference and two SV allocations per finished job; only the scheduler consumes this internal buffer.
+ * Appends fiber_id, result pairs to the supplied array, freeing the job slots as it goes. A flat array avoids one
+ * AV, reference and two SV allocations per finished job; only the scheduler consumes this internal buffer.
  */
 DLLEXPORT void drain_jobs(SV * out_ref) {
     dTHX;
@@ -3660,8 +3750,9 @@ DLLEXPORT void drain_jobs(SV * out_ref) {
      * the slots, then build the Perl result pairs outside the lock. A job's output is published before the worker
      * marks it JOB_DONE and pushes it, so the lock in this pop gives us a happens-before for those writes. */
     int owners[MAX_JOBS + 1];
-    int values[MAX_JOBS + 1];
+    int64_t values[MAX_JOBS + 1];
     int has_result[MAX_JOBS + 1];
+    int skip_wake[MAX_JOBS + 1];
     int count = 0;
 
     LOCK(queue_lock);
@@ -3672,9 +3763,13 @@ DLLEXPORT void drain_jobs(SV * out_ref) {
             continue;
         job_t * job = &job_slots[job_idx];
         owners[count] = job->fiber_id;
+        skip_wake[count] = job->cancelled_wake ||
+            (job->fiber_id >= 0 && job->fiber_id < fiber_capacity && fibers[job->fiber_id] &&
+             job->job_seq != fibers[job->fiber_id]->park_seq);
         has_result[count] =
             (job->type == TASK_SLEEP || job->type == TASK_GET_CPU || job->type == TASK_READ || job->type == TASK_WRITE);
         values[count] = has_result[count] ? job->output.i : 0;
+        job->cancelled_wake = 0;
         if (is_short_sleep_job(job))
             short_sleep_jobs--;
         job->status = JOB_FREE;
@@ -3686,8 +3781,10 @@ DLLEXPORT void drain_jobs(SV * out_ref) {
     UNLOCK(queue_lock);
 
     for (int i = 0; i < count; i++) {
-        av_push(out, newSViv(owners[i]));
-        av_push(out, has_result[i] ? newSViv(values[i]) : &PL_sv_undef);
+        if (!skip_wake[i]) {
+            av_push(out, newSViv(owners[i]));
+            av_push(out, has_result[i] ? newSViv((IV)values[i]) : &PL_sv_undef);
+        }
 
         /* Same deferred slot release as free_job_slot(): a destroyed fiber's id cannot be reused until every job
          * it submitted has been reclaimed here. job_refcount/_release_slot are main-thread only. */
@@ -3756,8 +3853,8 @@ DLLEXPORT int is_finished(int fiber_id) {
 /**
  * @brief Returns the Perl object bound to a live fiber, if any.
  *
- * Replaces the Perl-level %REGISTRY lookup: the C context already owns a strong reference to the object via self_ref,
- * so no separate registry or weak-reference bookkeeping is needed on the Perl side.
+ * Replaces the Perl-level %REGISTRY lookup: the C context already owns a strong reference to the object via
+ * self_ref, so no separate registry or weak-reference bookkeeping is needed on the Perl side.
  *
  * @param fiber_id The fiber ID to look up.
  * @return SV* The blessed fiber object (mortalized), or &PL_sv_undef.
@@ -3935,9 +4032,9 @@ static void _purge_fresh_pads(pTHX_ PERL_SI * si) {
                          * The layer AV itself is left untouched, because freeing it -- or even NULLing one gutter
                          * entry in a layer perl may have aliased into @_ -- leaves the defgv pointing at freed
                          * memory and the next @_ clear (pp_entersub's Perl_clear_defarray) segfaults. Clearing the
-                         * child array alone (as if the dead frame had done `my @x = ()`) releases the stale lexicals
-                         * while keeping every pointer perl still holds valid, so the next call re-enters these CVs
-                         * with clean wait state. */
+                         * child array alone (as if the dead frame had done `my @x = ()`) releases the stale
+                         * lexicals while keeping every pointer perl still holds valid, so the next call re-enters
+                         * these CVs with clean wait state. */
                         AV * layer = (AV *)PadlistARRAY(padlist)[depth];
                         if (layer && SvTYPE((SV *)layer) == SVt_PVAV) {
                             SSize_t fill = AvFILLp(layer);
@@ -3961,9 +4058,10 @@ static void _purge_fresh_pads(pTHX_ PERL_SI * si) {
 /** @brief Tear a fiber that a dying run abandons out of the per-fiber padlist system.
  *
  * A run ends with remaining fibers parked when the deadlock detector fires or an unobserved fiber death aborts the
- * scheduler loop. Those fibers are never destroyed (their C records keep the fids occupied) but the padlists they are
- * holding must be released now, otherwise the detached pads leak and a later run can observe the dead fiber's lexicals.
- * Marking the context stack exhausted also makes every later destroy/resume guard treat the record as unusable.
+ * scheduler loop. Those fibers are never destroyed (their C records keep the fids occupied) but the padlists they
+ * are holding must be released now, otherwise the detached pads leak and a later run can observe the dead fiber's
+ * lexicals. Marking the context stack exhausted also makes every later destroy/resume guard treat the record as
+ * unusable.
  *
  * @param fiber_id Fiber whose parked padlists are to be purged.
  */
@@ -4000,8 +4098,9 @@ DLLEXPORT void destroy_coro(int fiber_id) {
      * The record itself, its stacks, and every SV it references were allocated in the parent interpreter's arena,
      * so the worker must not free [or decrement a reference on] any of it, or the CRT aborts on the cross-pool
      * free ("Free to wrong pool ... not ..."). The worker's copy is inert: the parent still owns the record and
-     * frees it when the parent's own Fiber object is destroyed. Non-ithreads perls cannot run perl_clone at all, and
-     * aTHX is not a real expression there, so the guard is compiled out and the single interpreter owns everything. */
+     * frees it when the parent's own Fiber object is destroyed. Non-ithreads perls cannot run perl_clone at all,
+     * and aTHX is not a real expression there, so the guard is compiled out and the single interpreter owns
+     * everything. */
 #ifdef USE_ITHREADS
     if (c->owner && c->owner != (void *)aTHX)
         return;
@@ -4016,20 +4115,22 @@ DLLEXPORT void destroy_coro(int fiber_id) {
     if (job_refcount[fiber_id] > 0) {
         /* Keep the id out of the free list until every in-flight job it submitted has been reclaimed, so no newer
          * fiber can be woken by a stale completion targeting this id (released via free_job_slot). The slot stays
-         * counted as used until then, so the limit also covers a fiber that is already gone but not yet recyclable. */
+         * counted as used until then, so the limit also covers a fiber that is already gone but not yet recyclable.
+         */
         fiber_destroyed[fiber_id] = 1;
     }
     else {
         _release_slot(fiber_id);
     }
 
-    /* Return this fiber's detached padlists. A finished fiber has none (its last swap restored them); a fiber killed
-     * while parked has one per active CV. Clearing them here prevents a later fiber from inheriting the dead fiber's
-     * array lexicals, and releasing derived padlists keeps the per-CV pad cache bounded. */
+    /* Return this fiber's detached padlists. A finished fiber has none (its last swap restored them); a fiber
+     * killed while parked has one per active CV. Clearing them here prevents a later fiber from inheriting the dead
+     * fiber's array lexicals, and releasing derived padlists keeps the per-CV pad cache bounded. */
     para_pad_frames_release(aTHX_ c);
 
     /* Unwind the fiber's own context stack only after it has already been exhausted. See the note in
-     * _clear_pads_in_stack(): doing this for a parked fiber would corrupt whichever context currently owns the pad. */
+     * _clear_pads_in_stack(): doing this for a parked fiber would corrupt whichever context currently owns the pad.
+     */
     if (c->si && c->si->si_cxix < 0)
         _clear_pads_in_stack(aTHX_ c->si);
 
@@ -4085,13 +4186,13 @@ DLLEXPORT void destroy_coro(int fiber_id) {
 /**
  * @brief Global cleanup function for the fiber and thread pool system.
  *
- * Signals all worker threads to terminate and destroys all remaining fibers. Should be called during global destruction
- * or system shutdown.
+ * Signals all worker threads to terminate and destroys all remaining fibers. Should be called during global
+ * destruction or system shutdown.
  */
 DLLEXPORT void cleanup() {
     dTHX;
-    /* Restore the original exit op so any exit() during global destruction (after this DLL could be unmapped) behaves
-     * like a plain perl exit. */
+    /* Restore the original exit op so any exit() during global destruction (after this DLL could be unmapped)
+     * behaves like a plain perl exit. */
     if (parataxis_saved_pp_exit && PL_ppaddr[OP_EXIT] == parataxis_pp_exit)
         PL_ppaddr[OP_EXIT] = parataxis_saved_pp_exit;
     if (threads_initialized) {
@@ -4135,6 +4236,17 @@ DLLEXPORT void cleanup() {
         if (fibers[i])
             destroy_coro(i);
 #ifndef _WIN32
+    while (fiber_cache_count > 0) {
+        para_fiber_t * fc = fiber_cache[--fiber_cache_count];
+        if (fc) {
+            if (fc->stack_p)
+                free_fiber_stack(fc->stack_p, fc->stack_sz);
+            if (fc->pad_frames)
+                Safefree(fc->pad_frames);
+            free_perl_stacks(aTHX_ fc);
+            free(fc);
+        }
+    }
 #ifdef __CYGWIN__
     while (stack_cache_count > 0)
         VirtualFree((char *)stack_cache[--stack_cache_count] - fiber_guard_sz, 0, MEM_RELEASE);

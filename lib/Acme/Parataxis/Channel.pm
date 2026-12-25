@@ -2,7 +2,7 @@ use v5.40;
 use feature 'class';
 no warnings 'experimental::class', 'experimental::try', 'recursion';
 #
-class Acme::Parataxis::Channel v0.1.7 {
+class Acme::Parataxis::Channel v0.1.8 {
     use Acme::Parataxis qw[fiber await_sleep];
     use Acme::Parataxis::CancellationToken;
     use Acme::Parataxis::Semaphore;
@@ -83,6 +83,7 @@ class Acme::Parataxis::Channel v0.1.7 {
 
     method put_priority ($value) {
         push @data, $value;
+        $sem_put->adjust(-1);
         $sem_get->up;
         $self->_wake_select_waiters('get');
         1;
@@ -233,6 +234,10 @@ class Acme::Parataxis::Channel v0.1.7 {
                 }
             }
             if ( defined $default ) { ( $out_ch, $out_val ) = ( undef, $default->() ); last OUTER; }
+            if ( defined $timeout && $timeout == 0 ) {
+                ( $out_ch, $out_val ) = ( undef, undef );
+                last OUTER;
+            }
 
             # Phase 2 -- register on every involved channel, arm the shared deadline, then park. On wake the
             # park's deregistrations were already dropped (_resume_hooks) or the per-channel wake skipped the

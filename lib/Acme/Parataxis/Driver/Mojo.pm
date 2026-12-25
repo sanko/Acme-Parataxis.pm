@@ -1,7 +1,7 @@
 use v5.40;
 no warnings qw[experimental::class recursion];
 use feature 'class';
-class Acme::Parataxis::Driver::Mojo v0.1.7 : isa(Acme::Parataxis::Driver) {
+class Acme::Parataxis::Driver::Mojo v0.1.8 : isa(Acme::Parataxis::Driver) {
     use Carp qw[croak];
     use builtin qw[blessed];
 
@@ -69,6 +69,24 @@ class Acme::Parataxis::Driver::Mojo v0.1.7 : isa(Acme::Parataxis::Driver) {
         $self->_untrack_watch($fh);
         try { $reactor->remove($fh) } catch ($e) {
         }    # already gone from the reactor's point of view
+        return 1;
+    }
+
+    method unwatch_read ($fh) {
+        my $fd = fileno($fh);
+        return 0 unless defined $fd && $self->has_watch($fh);
+        delete $read_cb{$fd};
+        return $self->unwatch($fh) unless $write_cb{$fd};
+        $reactor->watch( $fh, 0, 1 );
+        return 1;
+    }
+
+    method unwatch_write ($fh) {
+        my $fd = fileno($fh);
+        return 0 unless defined $fd && $self->has_watch($fh);
+        delete $write_cb{$fd};
+        return $self->unwatch($fh) unless $read_cb{$fd};
+        $reactor->watch( $fh, 1, 0 );
         return 1;
     }
 

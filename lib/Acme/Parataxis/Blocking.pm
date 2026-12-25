@@ -1,6 +1,6 @@
 use v5.40;
 
-package Acme::Parataxis::Blocking v0.1.7 {
+package Acme::Parataxis::Blocking v0.1.8 {
     use Config;
     use Exporter        qw[import];
     use Carp            qw[croak];
@@ -40,7 +40,11 @@ package Acme::Parataxis::Blocking v0.1.7 {
             # The deadline came round with the child still running: its own runtime is the only clock that matters here
             next if $ready < 0;
             my $n = sysread( $fh, my $chunk, $want - length($buf) );
-            last if !defined($n) || $n == 0;    # write end closed, or the pipe broke
+            if ( !defined $n ) {
+                next if $!{EINTR} || $!{EAGAIN} || $!{EWOULDBLOCK};
+                last;
+            }
+            last if $n == 0;    # write end closed
             $buf .= $chunk;
         }
         return $buf;
@@ -146,12 +150,25 @@ package Acme::Parataxis::Blocking v0.1.7 {
         # "Can't undef active subroutine during global destruction" on some builds and corrupts the exit status.
         eval {
             fiber {
-                while ( $q->pending == 0 ) { await_sleep(1) }
-                my $payload = $q->dequeue_nb;    # the one queued item: the [ok, result, error] payload
-                $thr->join;
-                $SB_PERMITS->up;
-                if   ( $payload->[0] ) { $fut->set_result( $payload->[1] ) }
-                else                   { $fut->set_error( $payload->[2] ) }
+                my $poll_ms = ( $^O eq 'MSWin32' ) ? 10 : 1;
+                my $ok      = 1;
+                my $err;
+                try {
+                    while ( $q->pending == 0 ) { await_sleep($poll_ms) }
+                }
+                catch ($e) { $ok = 0; $err = $e }
+                finally {
+                    $thr->join;
+                    $SB_PERMITS->up;
+                }
+                if ($ok) {
+                    my $payload = $q->dequeue_nb;
+                    if   ( $payload->[0] ) { $fut->set_result( $payload->[1] ) }
+                    else                   { $fut->set_error( $payload->[2] ) }
+                }
+                else {
+                    $fut->set_error($err);
+                }
                 1;
             };
             1;
@@ -270,16 +287,33 @@ package Acme::Parataxis::Blocking v0.1.7 {
         # fiber that could not be created at all - in which case the body never ran and its up never happened.
         eval {
             fiber {
-                my $header = _fork_read_exactly( $rd, 9, 5000 );    # 1 tag byte + an 8-byte length
-                my $tag    = length($header)      ? substr( $header, 0, 1 )               : '';
-                my $len    = length($header) == 9 ? unpack( 'Q>', substr( $header, 1 ) )  : 0;
-                my $body   = $len                 ? _fork_read_exactly( $rd, $len, 5000 ) : '';
-                close $rd;
-                my ( $reaped, $status, $sig ) = _fork_reap($pid);
-                delete $SBF_CHILDREN{ builtin::refaddr($fut) };
-                $SBF_PERMITS->up;
-
-                if ( length($header) != 9 || length($body) != $len ) {
+                my $ok = 1;
+                my $err;
+                my ( $header, $tag, $len, $body, $reaped, $status, $sig );
+                try {
+                    $header = _fork_read_exactly( $rd, 9, 5000 );    # 1 tag byte + an 8-byte length
+                    $tag    = length($header)      ? substr( $header, 0, 1 )               : '';
+                    $len    = length($header) == 9 ? unpack( 'Q>', substr( $header, 1 ) )  : 0;
+                    $body   = $len                 ? _fork_read_exactly( $rd, $len, 5000 ) : '';
+                    close $rd;
+                    ( $reaped, $status, $sig ) = _fork_reap($pid);
+                }
+                catch ($e) {
+                    $ok  = 0;
+                    $err = $e;
+                    close $rd if defined fileno($rd);
+                    kill 'KILL', $pid;
+                    my $r = waitpid( $pid, 0 );
+                    ( $reaped, $status, $sig ) = ( $r == $pid ? 1 : 0, $? >> 8, $? & 127 );
+                }
+                finally {
+                    delete $SBF_CHILDREN{ builtin::refaddr($fut) };
+                    $SBF_PERMITS->up;
+                }
+                if ( !$ok ) {
+                    $fut->set_error($err);
+                }
+                elsif ( length($header) != 9 || length($body) != $len ) {
                     $fut->set_error(
                         "the forked child never delivered a result (" . (
                             !$reaped ? 'its status is unknown, it may already have been reaped elsewhere' :

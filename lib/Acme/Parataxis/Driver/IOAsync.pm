@@ -1,7 +1,7 @@
 use v5.40;
 no warnings qw[experimental::class recursion];
 use feature 'class';
-class Acme::Parataxis::Driver::IOAsync v0.1.7 : isa(Acme::Parataxis::Driver) {
+class Acme::Parataxis::Driver::IOAsync v0.1.8 : isa(Acme::Parataxis::Driver) {
     use Carp qw[croak];
     use builtin qw[blessed];
 
@@ -47,6 +47,24 @@ class Acme::Parataxis::Driver::IOAsync v0.1.7 : isa(Acme::Parataxis::Driver) {
         delete $write_cb{$fd};
         $self->_untrack_watch($fh);
         $loop->unwatch_io( handle => $fh, on_read_ready => 1, on_write_ready => 1 );
+        return 1;
+    }
+
+    method unwatch_read ($fh) {
+        my $fd = fileno($fh);
+        return 0 unless defined $fd && $self->has_watch($fh);
+        delete $read_cb{$fd};
+        return $self->unwatch($fh) unless $write_cb{$fd};
+        $loop->unwatch_io( handle => $fh, on_read_ready => 1 );
+        return 1;
+    }
+
+    method unwatch_write ($fh) {
+        my $fd = fileno($fh);
+        return 0 unless defined $fd && $self->has_watch($fh);
+        delete $write_cb{$fd};
+        return $self->unwatch($fh) unless $read_cb{$fd};
+        $loop->unwatch_io( handle => $fh, on_write_ready => 1 );
         return 1;
     }
 

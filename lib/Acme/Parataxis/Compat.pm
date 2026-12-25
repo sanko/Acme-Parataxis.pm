@@ -1,6 +1,6 @@
 use v5.40;
 
-package Acme::Parataxis::Compat v0.1.7 {
+package Acme::Parataxis::Compat v0.1.8 {
     use Errno       qw[EAGAIN EWOULDBLOCK];
     use IO::Handle  ();                       # loaded only: the overrides call IO::Handle::blocking() fully qualified
     use Carp        qw[croak];
@@ -38,7 +38,15 @@ package Acme::Parataxis::Compat v0.1.7 {
     sub _store ( $slot, $off, $rc, $buf ) {
         return undef unless defined $rc;
         return 0 if 0 == $rc;
-        $$slot = ( $off ? substr( $$slot // '', 0, $off ) : q{} ) . $buf;
+        my $cur = $$slot // q{};
+        if ($off) {
+            my $len = length($cur);
+            $cur = $len >= $off ? substr( $cur, 0, $off ) : $cur . ( "\0" x ( $off - $len ) );
+        }
+        else {
+            $cur = q{};
+        }
+        $$slot = $cur . $buf;
         return $rc;
     }
 
