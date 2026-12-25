@@ -123,6 +123,7 @@ class    #
             say 'Compiling and linking...';
             my $built_lib = $build->compile_and_link() || catfile( $temp_dir, $lib_name );
             copy( $built_lib, $dest_lib ) or die "Failed to copy $built_lib to $dest_lib: $!\n";
+            chmod 0755, $dest_lib or die "Failed to chmod $dest_lib: $!\n";
             say 'Build complete.';
         }
         my %modules = map { $_ => catfile( 'blib', $_ ) } find( qr/\.pm$/,  'lib' );

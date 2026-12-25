@@ -1841,6 +1841,7 @@ static void para_pad_frames_push(pTHX_ para_fiber_t * c, CV * cv, I32 depth, PAD
         SvREFCNT_inc((SV *)cv);
 }
 
+
 /* A fiber that is killed while parked never pops its frames. Clear array lexicals in its saved pads so a later
  * fiber cannot observe the dead fiber's `my @x`, then release any padlist we derived for it. */
 static void para_pad_frames_release(pTHX_ para_fiber_t * c) {
