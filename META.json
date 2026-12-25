@@ -170,7 +170,7 @@
          "version" : "v0.2.0"
       }
    },
-   "release_status" : "testing",
+   "release_status" : "stable",
    "resources" : {
       "bugtracker" : {
          "web" : "https://github.com/sanko/Parataxis.pm/issues"
